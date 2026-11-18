@@ -300,7 +300,8 @@
 # nor the name of a dialog. tree_path: the section of the Global Configuration tree.
 # action: "toggle" (checkbox, value true/false), "type_text" (field with a label, value
 # text or number), "type_text_near_label" (field with no name of its own, found by
-# position below the label; field_index counts from 0, default 0). The control is named
+# position: field_index, 0-based, default 0, picks it among the text fields of the
+# group of controls that holds the label, in the order they appear). The control is named
 # with label (literal text) or label_ref (an entry of labels.json settings.controls).
 # [[setting]]
 # name = "my_checkbox_setting"
