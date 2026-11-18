@@ -282,11 +282,15 @@ value is left as it is in Gateway/TWS (leave-unchanged, as IBC's empty value).
   in any case); a time takes `"hh:mm AM/PM"` with one space; a text setting takes a string or
   a number.
 - Settings are applied in catalog order, after login, in one Global Configuration session.
+  Custom `[[setting]]` entries follow the catalog entries, in file order.
   Each applied setting is logged with its value and source (`file` or `env`).
 - `[[setting]]` adds a setting the catalog lacks: `name`, `tree_path`, `action` (`toggle`,
-  `type_text`, `type_text_near_label`) and the control by `label` (literal) or `label_ref` (a
-  name in `labels.json`'s `settings.controls`). `type_text_near_label` also takes
-  `field_index` (0-based field below the label) for a field with no label of its own. The
+  `type_text`, `type_text_near_label`, `auto_restart_time`, `auto_logoff_time`) and the control by
+  exactly one of `label` (literal) or `label_ref` (a name in `labels.json`'s
+  `settings.controls`); the two time actions take neither, they know their controls.
+  `type_text_near_label` also takes `field_index` (0-based) for a field with no label of its
+  own: it picks the field among the text fields of the group of controls that holds the
+  label, in the order they appear. The
   entry's value comes from `[ibkr]` like any other; a custom setting with no value
   is logged as a warning at startup and left untouched. A custom name cannot reuse a catalog name.
 - `auto_logoff_time` has not been applied on a live run yet. Its mechanism is the same as
@@ -336,6 +340,8 @@ exit-progress dialogs.
   there or as `IBKR_ACCEPT_INCOMING_CONNECTIONS`. Rejecting every connection and listing the trusted
   IP addresses in the API settings is the more secure setup.
 - Switch an entry by its name in `[ibkr]`; add your own with `[[dialog]]` in `ibcontroller.toml`.
+  A `[dialog.modes]` table belongs to the most recent `[[dialog]]`, so moving the block moves
+  the modes with it. The inline form `modes = { ... }` inside the `[[dialog]]` cannot detach.
 - A malformed catalog is a startup error (exit 78) that names the file and the entry.
 
 **Order.** Login-outcome dialogs ("Login failed", "Unrecognized Username or Password", the
@@ -352,8 +358,9 @@ by a substring of their title or message text; message text is compared with HTM
 entities decoded. Controls (buttons, checkboxes, text fields, and the label next to a field) are
 found by their whole label, ignoring case and surrounding whitespace: `Log In` does not match
 `Paper Log In`. A few title checks (login frame, two-factor, splash) also compare the whole title.
-A label that IBKR renames or localises goes in a candidate list, tried in order. There is no
-ambiguity error: when several controls carry the same whole label, the first one showing wins.
+A label that IBKR renames or localises goes in a candidate list, tried in order. That is for
+`click` steps: a setting's `label` is a single string, and a renamed one is patched in
+`labels.json` (`label_ref`). There is no ambiguity error: when several controls carry the same whole label, the first one showing wins.
 
 Writing candidate lists and match strings:
 

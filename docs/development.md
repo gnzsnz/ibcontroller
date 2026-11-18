@@ -153,6 +153,53 @@ Any contribution must follow this separation of concerns.
 - Credentials stay `Secret` until L3 builds the request line. Nothing logs or traces a credential
   value.
 
+### Startup: configuration and composition (`config.py`, `main.py`)
+
+Before any layer runs, the process reads its configuration once and builds the objects the layers
+need. `config.py` reads files and environment as plain data and never interprets the declarative
+sections; `main.py` composes the result and starts L6.
+
+- **Owns:** in `config.py`, `Config` (the `[ibcontroller]` table), `load_config`,
+  `DeclarativeInput` and `load_declarative_input` (the `[ibkr]`, `[[setting]]` and `[[dialog]]`
+  data and the `IBKR_*` variables), the credential check, the structure check, the startup dump of
+  `IBC_*` and `IBKR_*` variables, and `ConfigError` with its subclasses' exit code 78 (see L6). In
+  `main.py`, `run_async` (the composition root) and the first-run scaffold
+  (`ensure_config_scaffold`).
+- **Consumes:** `ibcontroller.toml` in the config directory (optional), the environment and the
+  dotenv file, the per-run overrides `cli.py` passes, and for composition the bundled catalog
+  (`dialogs.load_catalog`, `settings.load_setting_catalog`), `labels.load_labels` and the agent jar.
+- **Provides:** a `Config`; a frozen `DeclarativeInput` (`ibkr`: file values with `IBKR_*` values
+  merged over them; `ibkr_sources`: per key `file` or `env`; `settings` and `dialogs`: the raw custom
+  entries, unvalidated); to L6 through `run_control_loop`: `Config`, the agent jar path, the labels,
+  the chosen dialog modes and the checked setting values.
+- **Rules:**
+  - Precedence is defaults, then file, then `IBC_*` environment, then per-run overrides from
+    `cli.py`. A caller-supplied `log_dir` is the lowest default. `IBKR_<NAME>` overrides the same
+    key in `[ibkr]`; each variable also accepts a `_FILE` variant; an empty value counts as missing.
+  - Credentials are environment only: `IBC_USERID` and `IBC_PASSWORD`, each with a `_FILE` variant
+    (Docker secrets). A credential-shaped key anywhere in the file raises `ConfigError` before the
+    file is parsed into anything. Missing credentials raise `MissingCredentialsError`, a
+    `ConfigError`. They stay `Secret` (see Rules for every layer).
+  - Both entry points run the structure check on the file: a top-level scalar key, an unknown
+    table, `[setting]` or `[dialog]` not an array of tables, or `[ibcontroller]` or `[ibkr]` not a
+    table, raises `ConfigError`. The known tables are `ibcontroller`, `ibkr`, `setting`, `dialog`.
+  - `config.py` knows no catalog, setting or dialog schema and imports no L5 module. `dialogs.py`
+    and `settings.py` validate their own entries, and their errors (`DialogsError`, `SettingsError`)
+    are `ConfigError`s, so a bad entry stops the start with exit 78 before the JVM launches.
+  - `load_declarative_input` is called after `load_config`, which loads the dotenv file.
+  - `run_async` order: scaffold, `load_config`, logging setup, then `load_declarative_input`,
+    labels, both catalogs, the choice resolution and the jar lookup, then L6. Config comes before
+    logging because it carries the logging settings; the rest comes after, so its warnings reach the
+    log file. A failure after logging has started drains the log listener and re-raises. File reads
+    run through `anyio.to_thread`.
+  - The choice resolution (`main.py`) checks across sections: a name used by both a dialog and a
+    setting is a `ConfigError`; an `[ibkr]` name that matches neither is a warning; a custom setting
+    with no value is a warning.
+  - Nothing reads a configuration file or the catalogs per cycle. An edit to `ibcontroller.toml`
+    takes effect at the next start of the process, not at an in-process relaunch. There is no
+    combined loader: each layer builds its own object, and `run_async` passes them down.
+  - `SIGINT` and `SIGTERM` cancel the L6 task, which is L6's graceful-stop request.
+
 ### L1 Process (`launcher.py`)
 
 `launcher.py` starts one TWS/Gateway instance and hands it over attached. It resolves the install,
@@ -401,6 +448,8 @@ a stopped cycle does not leave a JVM running.
 - **Provides:** `run_control_loop`, cancelled to request a graceful stop. `cli.py` maps its result
   and any `IBControllerError` to its `exit_code`.
 - **Rules:** the only layer that decides relaunch or stop. Cancellation is the only stop request.
+  The dialogs watcher runs from launch to the end of the cycle, including the settings step, so a
+  modal opened by a setting is handled by its dialog entry.
   The "Shutdown progress" and "Restart in progress" windows (`ExitProgressRecognizer`) classify a
   clean exit: shutdown stops without polling for the `autorestart` marker; restart with the marker
   relaunches with its hash; restart without it on TWS is a File > Logout and relaunches with a

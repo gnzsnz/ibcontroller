@@ -6,12 +6,16 @@
 # auto_logoff_time) and the control's label (a literal "label", or a "label_ref"
 # naming an entry of labels.json's settings.controls). It carries no value: a
 # setting with no value in [ibkr] is left untouched. Settings are applied in the
-# order listed here.
+# order listed here. A time action takes no label; every other action takes
+# exactly one of "label" and "label_ref". Names are unique.
 #
 # A [[dialog]] has a name, a default mode, match groups (any group matching is
 # enough; inside a group every field must match, ignoring case) and modes, each an
 # ordered list of steps run on the matched window. A mode with no steps leaves the
-# dialog to the user.
+# dialog to the user. A group has the fields title, text and text_also (a second,
+# separate text condition); at least one of title and text is required. The only
+# step is click, with one label or an ordered list of candidates; the first one
+# present is clicked.
 #
 # Dialog strings come from the dialogs' own text. Entries marked "unverified" come
 # from IBC's source and have not been checked against a live window.
@@ -37,8 +41,9 @@ action = "toggle"
 label_ref = "read_only_api"
 
 # The API/Settings text fields have no accessible name, so they are found by position:
-# field_index counts the panel's text fields from the top (0 socket port, 1 master client
-# ID). A wrong index writes the value into the neighbouring field.
+# field_index (0-based) picks the field among the text fields of the group of controls
+# that holds the label, in the order they appear (0 socket port, 1 master client ID).
+# A wrong index writes the value into the neighbouring field.
 # On TWS, changing the port opens a confirmation dialog after OK: see the
 # socket_port_confirmation dialog below.
 [[setting]]
