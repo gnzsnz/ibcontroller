@@ -370,7 +370,7 @@ tree_path = "API/Settings"                # Global Configuration's own tree, sec
 action = "toggle"                         # "toggle" | "type_text" | "type_text_near_label"
 label = "Label of the checkbox"  # a literal label...
 # label_ref = "my_label"                 # ...or a name from labels.json's settings.controls map
-field_index = 0                           # only type_text_near_label: 0-based field below the label
+field_index = 0                           # only type_text_near_label: 0-based, picks the field among the label's group of text fields
 ```
 
 A custom name must not be the name of a catalog entry or of a dialog.
