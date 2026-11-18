@@ -4,6 +4,8 @@ An ibgateway/TWS automation tool.
 
 Heavily inspired by [IBC](https://github.com/IbcAlpha/IBC) project, now archived.
 
+> Not affiliated with the original IBC project or Interactive Brokers.
+
 ## What it does?
 
 - Finds ibgateway/TWS installation, JRE and launch it.
