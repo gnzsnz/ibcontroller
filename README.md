@@ -4,6 +4,7 @@ An ibgateway/TWS automation tool.
 
 Heavily inspired by [IBC](https://github.com/IbcAlpha/IBC) project, now archived.
 
+> [!NOTE]
 > Not affiliated with the original IBC project or Interactive Brokers.
 
 ## What it does?
