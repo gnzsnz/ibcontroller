@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import io
 import logging
 import logging.handlers
+import re
 
 import pytest
 from typed_settings.types import Secret
@@ -201,3 +203,45 @@ def test_configure_trace_truncates_stale_files_when_enabled(tmp_path):
     cmd_text = (tmp_path / "cmd-paper.jsonl").read_text()
     assert "stale content" not in cmd_text
     assert '"fresh": true' in cmd_text
+
+
+def test_configure_logging_file_lines_carry_the_instance(tmp_path):
+    configure_logging(
+        log_dir=tmp_path,
+        filename="ibcontroller-paper.log",
+        sink="file",
+        instance="paper",
+    )
+    logging.getLogger("ibcontroller.dispatch").info("hello")
+    stop_logging()
+    lines = (tmp_path / "ibcontroller-paper.log").read_text().splitlines()
+    assert lines
+    for line in lines:
+        assert re.match(r"^\S+ \S+ \w+ \[paper\] ibcontroller", line)
+
+
+def test_configure_logging_console_lines_carry_the_instance():
+    configure_logging(sink="std", instance="live")
+    logger = logging.getLogger("ibcontroller")
+    (console,) = [h for h in logger.handlers if isinstance(h, logging.StreamHandler)]
+    stream = io.StringIO()
+    console.stream = stream
+    logging.getLogger("ibcontroller.launcher").info("hello")
+    stop_logging()
+    assert "[live]" in stream.getvalue()
+
+
+def test_two_instances_are_distinguishable(tmp_path):
+    for name in ("a", "b"):
+        configure_logging(
+            log_dir=tmp_path,
+            filename=f"ibcontroller-{name}.log",
+            sink="file",
+            instance=name,
+        )
+        logging.getLogger("ibcontroller.dispatch").info("hello")
+        stop_logging()
+    text_a = (tmp_path / "ibcontroller-a.log").read_text()
+    text_b = (tmp_path / "ibcontroller-b.log").read_text()
+    assert "[a]" in text_a and "[b]" not in text_a
+    assert "[b]" in text_b and "[a]" not in text_b

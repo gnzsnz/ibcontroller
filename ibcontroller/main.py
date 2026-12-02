@@ -26,8 +26,10 @@ import contextlib
 import functools
 import logging
 import signal
+import sys
 from collections.abc import Mapping
 from importlib import resources
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +62,15 @@ from ibcontroller.settings import (
 )
 
 logger = logging.getLogger("ibcontroller.main")
+
+
+def package_version() -> str:
+    """Installed `py-ib-controller` version, or "unknown (not installed)"."""
+    try:
+        return version("py-ib-controller")
+    except PackageNotFoundError:
+        return "unknown (not installed)"
+
 
 # dest filename in config_dir -> bundled resource name under ibcontroller/data/. Only
 # "ibcontroller.toml" is copied under its real, load-bearing name -- see module
@@ -179,6 +190,10 @@ async def run_async(
     wired up here for the first time. POSIX only (`loop.add_signal_handler`), matching
     this project's current platform scope."""
 
+    # Written directly, like the env dump, so it is the first line and reaches Docker's
+    # log unbuffered.
+    sys.stdout.write(f"IBController > Starting ibcontroller v{package_version()}\n")
+    sys.stdout.flush()
     # Startup file I/O (scaffold, config, labels, jar lookup) runs off the event loop.
     await anyio.to_thread.run_sync(ensure_config_scaffold, config_dir, log_dir)
     config = await anyio.to_thread.run_sync(
@@ -195,6 +210,7 @@ async def run_async(
     # not only stderr. An error inside load_config happens before logging exists and
     # goes straight to the CLI error path (exit 78).
     await anyio.to_thread.run_sync(configure_app_logging, config)
+    logger.info("IBController > Starting ibcontroller v%s", package_version())
     try:
         # after load_config, which loads the dotenv; validates the file's structure
         declarative = await anyio.to_thread.run_sync(load_declarative_input, config_dir)

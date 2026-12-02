@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-from importlib.metadata import PackageNotFoundError
-from importlib.metadata import version as _pkg_version
 from pathlib import Path
 from typing import Any
 
@@ -230,10 +228,7 @@ def run(  # noqa: PLR0913, PLR0917 -- one typer.Option per Config field, not
 @app.command()
 def version() -> None:
     """Print the installed ibcontroller version."""
-    try:
-        typer.echo(_pkg_version("py-ib-controller"))
-    except PackageNotFoundError:
-        typer.echo("unknown (not installed)")
+    typer.echo(_main.package_version())
 
 
 def main() -> None:

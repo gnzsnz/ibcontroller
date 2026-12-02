@@ -401,6 +401,13 @@ something you'd want interleaved into `docker logs` at `debug`), and the wire
 trace is deliberately verbose NDJSON meant to be tailed, not read as console
 scrollback.
 
+The first line ibcontroller prints is `IBController > Starting ibcontroller v<version>`,
+before the environment dump; the same text is also logged once as an INFO record, so a
+`log_sink=file` log records the version too. Every line of the app log (the file, or the
+console with `log_sink=std`) has the form
+`<time> <LEVEL> [<instance>] <logger>: <message>`, so the output of two instances can be
+told apart. The Gateway/TWS passthrough and the wire trace are raw and carry no tag.
+
 | File | Layer | Enabled by | Level |
 | --- | --- | --- | --- |
 | `ibcontroller-{instance}.log` | ibcontroller app control flow | `log_sink=file` (else console) | `log_level` (default `info`) |

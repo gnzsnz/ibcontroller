@@ -923,6 +923,7 @@ def configure_app_logging(config: Config) -> None:
         sink=config.log_sink,
         max_bytes=config.log_max_bytes,
         backup_count=config.log_backup_count,
+        instance=config.instance,
     )
 
 

@@ -7,6 +7,7 @@ the config-dir scaffolding.
 from __future__ import annotations
 
 import logging
+from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 
 import pytest
@@ -320,3 +321,28 @@ async def test_run_async_flushes_the_log_when_startup_fails(tmp_path, monkeypatc
         await _run_capturing_dialogs(tmp_path, monkeypatch, toml)
     (log_file,) = (tmp_path / "log").glob("ibcontroller-*.log")
     assert "read_only_apii" in log_file.read_text()
+
+
+def test_package_version_unknown_when_not_installed(monkeypatch):
+    def _raise(name):
+        raise PackageNotFoundError(name)
+
+    monkeypatch.setattr(_main, "version", _raise)
+    assert _main.package_version() == "unknown (not installed)"
+
+
+async def test_run_async_prints_version_before_loading_config(
+    tmp_path, monkeypatch, capsys
+):
+    seen: list[str] = []
+
+    def _load_config(**kwargs):
+        seen.append(capsys.readouterr().out)
+        raise ConfigError("stop here")
+
+    monkeypatch.setattr(_main, "load_config", _load_config)
+
+    with pytest.raises(ConfigError):
+        await _main.run_async(tmp_path / "config", tmp_path / "log")
+    assert seen
+    assert "IBController > Starting ibcontroller v" in seen[0]
