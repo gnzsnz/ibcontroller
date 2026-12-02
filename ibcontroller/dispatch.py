@@ -72,6 +72,10 @@ def _safe_unstructure(value: object) -> object:
         return repr(value)
 
 
+# Event kinds that are only traced and logged: no window tracking, no subscribers.
+_OBSERVATION_KINDS = frozenset({"window_activated", "window_deactivated"})
+
+
 def _describe_event(msg: AgentEventMessage) -> str:
     """Returns one human-readable line describing `msg`, for the DEBUG app
     log (`_event_reader`). The raw JSON of the same message still lives in
@@ -86,7 +90,10 @@ def _describe_event(msg: AgentEventMessage) -> str:
         win = msg.window
         title = f" title={win.title!r}" if win.title else ""
         wid = f" window_id={win.window_id}" if win.window_id else ""
-        return f"event: {msg.kind} class={win.class_}{title}{wid} seq={msg.seq}"
+        visible = f" visible={win.visible}" if win.visible is not None else ""
+        return (
+            f"event: {msg.kind} class={win.class_}{title}{wid}{visible} seq={msg.seq}"
+        )
     if isinstance(msg, Overflow):
         return f"event: overflow from_seq={msg.from_seq}"
     if isinstance(msg, Keepalive):
@@ -201,7 +208,8 @@ class Dispatcher:
     def windows(self) -> Mapping[str, WindowInfo]:
         """Read-only live view of the open windows by `window_id`. Mirrors
         the agent's id registry: a `Snapshot` replaces it, `window_opened`
-        adds, `window_closed` removes; a window without an id is not tracked."""
+        adds, `window_closed` removes (activation events change nothing); a
+        window without an id is not tracked."""
         return MappingProxyType(self._windows)
 
     @contextlib.contextmanager
@@ -275,7 +283,9 @@ class Dispatcher:
     async def _event_reader(self) -> None:
         """Reads events from `AgentEventConnection.messages()`, keeps
         `windows` current, emits each `WindowEvent` on `_window_events`, and
-        logs every message at DEBUG and to the trace file. Deliberately
+        logs every message at DEBUG and to the trace file. Observation kinds
+        (`window_activated`, `window_deactivated`) are only logged and
+        traced: they neither touch `windows` nor reach subscribers. Deliberately
         doesn't catch anything -- a malformed line or an `Overflow` (events
         lost, so `windows` can no longer be trusted) raises `ProtocolError`;
         the task ending is the correct signal for whatever supervises this
@@ -292,6 +302,8 @@ class Dispatcher:
                     w.window_id: w for w in msg.windows if w.window_id is not None
                 }
             elif isinstance(msg, WindowEvent):
+                if msg.kind in _OBSERVATION_KINDS:
+                    continue
                 self._track(msg)
                 self._window_events.emit(msg)
             elif isinstance(msg, Overflow):

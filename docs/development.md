@@ -234,7 +234,8 @@ dialog and lifecycle logic stays in Python. Every command in the protocol below 
 
 - **Owns:** everything inside the TWS/Gateway JVM: starting the entry point, the AWT window
   listener and window-ID registry, the command socket (request/response, one client at a time),
-  the event socket (`hello`, `snapshot`, `window_opened`/`window_closed`, `keepalive`, `overflow`),
+  the event socket (`hello`, `snapshot`, `window_opened`/`window_closed`,
+`window_activated`/`window_deactivated`, `keepalive`, `overflow`),
   running every UI read and write on the EDT, and credential redaction (`dump` redacts, `get_text`
   refuses).
 - **Provides:** the wire protocol to L3.

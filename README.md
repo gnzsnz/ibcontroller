@@ -452,7 +452,8 @@ or both.
   event message (IBC's always-on
   `logWindow` posture, mapped to our DEBUG level here) — e.g. `event: window_opened
   class=ibgateway.ax title='IBKR Gateway' seq=1`. Event content is window metadata
-  only, never field values.
+  only, never field values. `window_activated`/`window_deactivated` lines also appear
+(with `visible=`); they are only recorded, never acted on.
 - **`gateway-{instance}.log`** — same `log_sink=file`/`std` split as above; a plain
   drain of TWS/Gateway's own stdout/stderr, captured for the process's whole life
   either way. Used to diagnose issues *inside* Gateway itself (JWPRINT prints, JVM

@@ -28,7 +28,8 @@ import java.util.logging.Logger;
 /**
  * {@code AWTEventListener} install and NDJSON event forwarding over the event socket (Java
  * Agent document sec 04, sec 05, sec 07). Bridges {@code window_opened}/{@code window_closed}
- * only.
+ * (tracked, they maintain the id registry) and {@code window_activated}/{@code
+ * window_deactivated} (observation only: no registry change, never an {@code overflow}).
  *
  * <p>The {@code AWTEventListener} callback runs on the EDT -- it must never block on socket I/O,
  * so it only enqueues (a bounded queue; a full queue is reported via an {@code overflow}
@@ -108,12 +109,20 @@ final class EventBridge {
                 switch (windowEvent.getID()) {
                     case WindowEvent.WINDOW_OPENED -> "window_opened";
                     case WindowEvent.WINDOW_CLOSED -> "window_closed";
+                    case WindowEvent.WINDOW_ACTIVATED -> "window_activated";
+                    case WindowEvent.WINDOW_DEACTIVATED -> "window_deactivated";
                     default -> null;
                 };
         if (kind == null) {
             return;
         }
         Window window = windowEvent.getWindow();
+        if (kind.equals("window_activated") || kind.equals("window_deactivated")) {
+            Map<String, Object> info = describeWindow(window, windowIds.get(window));
+            info.put("visible", window.isVisible());
+            enqueueObservation(kind, info);
+            return;
+        }
         synchronized (LOCK) {
             String id =
                     "window_opened".equals(kind) ? registerWindow(window) : unregisterWindow(window);
@@ -134,6 +143,27 @@ final class EventBridge {
                 LOG.warning("event queue full (" + QUEUE_CAPACITY + "): dropped window event "
                         + kind + " " + window.get("class"));
             }
+        }
+    }
+
+    /**
+     * Queues one observation event. A full queue drops it with a log line and no {@code overflow}
+     * flag, so watching windows can never end an instance; {@code seq} is only taken when the
+     * message fits, so a drop leaves no gap.
+     */
+    static void enqueueObservation(String kind, Map<String, Object> window) {
+        synchronized (LOCK) {
+            if (queue.remainingCapacity() <= 0) {
+                LOG.warning("event queue full (" + QUEUE_CAPACITY + "): dropped observation "
+                        + kind + " " + window.get("class"));
+                return;
+            }
+            Map<String, Object> message = new LinkedHashMap<>();
+            message.put("type", "event");
+            message.put("seq", seq.incrementAndGet());
+            message.put("kind", kind);
+            message.put("window", window);
+            queue.offer(message);
         }
     }
 

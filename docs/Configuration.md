@@ -245,6 +245,26 @@ cannot be enumerated, so extend `sweep_paths` to probe more nodes. Use it to
 learn a panel's layout before writing a declarative entry, and after a
 TWS/Gateway upgrade.
 
+### Reporting an unhandled dialog
+
+Use this when a dialog appears that ibcontroller does not handle: it stays on
+screen, and the log may have an `unhandled window` line for it.
+
+1. Set `trace_enabled` (`IBC_TRACE_ENABLED=true`), `diagnostic_when="open"`
+   (`IBC_DIAGNOSTIC_WHEN=open`) and `diagnostic_scope="unknown"`
+   (`IBC_DIAGNOSTIC_SCOPE=unknown`). Also set `log_level="debug"`
+   (`IBC_LOG_LEVEL=debug`) if the window may be hidden and shown again, so the
+   activation lines are logged.
+2. Reproduce the problem, then attach `ibcontroller-{instance}.log`,
+   `events-{instance}.jsonl`, `cmd-{instance}.jsonl` and
+   `ibcontroller-java-agent-{instance}.log`. With `log_sink = "std"` the app log
+   is the console output.
+3. `window_activated` and `window_deactivated` lines in
+   `events-{instance}.jsonl` show a window hidden and then shown again. They are
+   only recorded, never acted on.
+4. Credentials are not written to these files (`dump` redacts them), but skim
+   them before posting.
+
 ## Declarative configuration
 
 Two kinds of behaviour are described in data files rather than code: Global Configuration

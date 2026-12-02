@@ -41,6 +41,7 @@ public final class AgentTests {
         run("deferred click failure is logged", AgentTests::deferredClickLogged);
         run("get_text with a stale window_id is window_gone", AgentTests::getTextStaleWindow);
         run("get_text without a target is bad_request", AgentTests::getTextBadRequest);
+        run("activation events do not overflow", AgentTests::activationEventsDoNotOverflow);
         run("event stream is hello, snapshot, then newer events", AgentTests::eventStreamOrder);
         run("labelMatches ignores case and surrounding whitespace", AgentTests::labelIgnoresCase);
         run("labelMatches is a whole-label match", AgentTests::labelWholeOnly);
@@ -228,6 +229,46 @@ public final class AgentTests {
 
         @Override
         protected void implConfigureBlocking(boolean block) {}
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T bridgeField(String name) {
+        try {
+            java.lang.reflect.Field field = EventBridge.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return (T) field.get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** A full queue drops an observation event silently: no overflow flag, no seq gap, no registry change. */
+    private static void activationEventsDoNotOverflow() {
+        java.util.concurrent.BlockingQueue<Map<String, Object>> queue = bridgeField("queue");
+        java.util.concurrent.atomic.AtomicBoolean overflowed = bridgeField("overflowed");
+        java.util.concurrent.atomic.AtomicLong seq = bridgeField("seq");
+        Map<String, ?> registry = bridgeField("windowsById");
+        int registered = registry.size();
+        queue.clear();
+        overflowed.set(false);
+        while (queue.remainingCapacity() > 0) {
+            EventBridge.enqueueEvent("window_opened", window("w1"));
+        }
+        long seqBefore = seq.get();
+        EventBridge.enqueueObservation("window_activated", window("w1"));
+        check(!overflowed.get(), "observation set the overflow flag");
+        check(seq.get() == seqBefore, "dropped observation consumed a seq");
+        check(registry.size() == registered, "observation changed the registry");
+        queue.clear();
+        Map<String, Object> info = window("w1");
+        info.put("visible", true);
+        EventBridge.enqueueObservation("window_activated", info);
+        Map<String, Object> message = queue.poll();
+        check(message != null, "observation not queued");
+        check("window_activated".equals(message.get("kind")), "kind: " + message);
+        check(((Map<?, ?>) message.get("window")).containsKey("visible"), "no visible: " + message);
+        check(!overflowed.get(), "queued observation set the overflow flag");
+        queue.clear();
     }
 
     /** Events queued before a client attaches are superseded by its snapshot; later ones follow it. */

@@ -129,11 +129,12 @@ class WindowInfo:
     """Identifies one window. `window_id` is the agent's opaque, per-window ID
     -- pass it back on any command that takes `window_id` to scope that
     command to this exact window instead of an agent-side search across every
-    open window."""
+    open window. `visible` is set only on activation and deactivation events."""
 
     class_: str
     title: str | None = None
     window_id: str | None = None
+    visible: bool | None = None
 
 
 converter.register_structure_hook(
@@ -158,8 +159,9 @@ class Snapshot:
 
 @attrs.define(frozen=True)
 class WindowEvent:
-    """One event from the event socket. `kind` is `window_opened` or
-    `window_closed`."""
+    """One event from the event socket. `kind` is `window_opened`,
+    `window_closed`, or the observation-only `window_activated` and
+    `window_deactivated` (these carry `window.visible`)."""
 
     seq: int
     kind: str

@@ -708,3 +708,82 @@ async def test_subscription_wait_propagates_a_predicate_error(
             with pytest.raises(KeyError, match="predicate bug"):
                 await sub.wait("window_opened", bad, timeout=2)
         await dispatcher.stop()
+
+
+def _observation(seq, kind, window_id, visible):
+    return {
+        "type": "event",
+        "seq": seq,
+        "kind": kind,
+        "window": {
+            "class": "c",
+            "title": "T",
+            "window_id": window_id,
+            "visible": visible,
+        },
+    }
+
+
+async def test_activation_event_is_traced_and_not_emitted(
+    sock_path, event_sock_path, tmp_path
+):
+    """Activation events reach the events trace but no subscriber."""
+    trace_dir = tmp_path / "trace"
+    configure_trace(instance="paper", enabled=True, trace_dir=trace_dir)
+    scripted = [
+        _opened(1, "w1"),
+        _observation(2, "window_activated", "w1", True),
+        _observation(3, "window_deactivated", "w1", False),
+    ]
+    received = []
+    async with (
+        FakeCommandServer(sock_path, lambda _req: {"ok": True}),
+        FakeEventServer(event_sock_path, scripted),
+    ):
+        dispatcher = Dispatcher(
+            AgentCommandConnection(sock_path),
+            AgentEventConnection(event_sock_path),
+            instance="paper",
+        )
+        dispatcher._window_events.connect(received.append)
+        await dispatcher.start()
+        await asyncio.wait([dispatcher.tasks[0]], timeout=2)
+        await dispatcher.stop()
+    stop_logging()
+
+    lines = [
+        json.loads(line)
+        for line in (trace_dir / "events-paper.jsonl").read_text().splitlines()
+    ]
+    assert [line["kind"] for line in lines] == [
+        "window_opened",
+        "window_activated",
+        "window_deactivated",
+    ]
+    assert lines[1]["window"]["visible"] is True
+    assert [e.kind for e in received] == ["window_opened"]
+
+
+async def test_activation_event_keeps_window_registered(sock_path, event_sock_path):
+    scripted = [
+        {"type": "snapshot", "windows": []},
+        _opened(1, "w1"),
+        _observation(2, "window_deactivated", "w1", False),
+    ]
+    windows = await _registry_after(sock_path, event_sock_path, scripted)
+    assert list(windows) == ["w1"]
+
+
+async def test_activation_debug_line_shows_visible(sock_path, event_sock_path, caplog):
+    scripted = [_observation(1, "window_activated", "w1", True)]
+    async with (
+        FakeCommandServer(sock_path, lambda _req: {"ok": True}),
+        FakeEventServer(event_sock_path, scripted),
+    ):
+        dispatcher, _cmd_conn = await _start(sock_path, event_sock_path)
+        with caplog.at_level(logging.DEBUG, logger="ibcontroller.dispatch"):
+            await asyncio.sleep(0.05)
+        await dispatcher.stop()
+    assert any(
+        "event: window_activated" in m and "visible=True" in m for m in caplog.messages
+    )
