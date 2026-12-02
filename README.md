@@ -223,7 +223,7 @@ allowing `None`. `Config`'s schema is closed — an unknown key in
 | `log_max_bytes` | `IBC_LOG_MAX_BYTES` | Rotate log/trace files at this size in bytes; `0` disables rotation. Only respected when `log_sink="file"` | `10485760` (10 MiB) |
 | `log_backup_count` | `IBC_LOG_BACKUP_COUNT` | Number of rotated backups to keep. Only respected when `log_sink="file"` | `5` |
 | `diagnostic_scope` | `IBC_DIAGNOSTIC_SCOPE` | `"known"`/`"unknown"`/`"all"` — which windows get a structure dump logged (see `docs/Configuration.md`'s "Diagnostics") | `"known"` |
-| `diagnostic_when` | `IBC_DIAGNOSTIC_WHEN` | `"open"`/`"openclose"`/`"never"` — when to log a structure dump | `"never"` |
+| `diagnostic_when` | `IBC_DIAGNOSTIC_WHEN` | `"open"`/`"openclose"`/`"activate"`/`"never"` — when to log a structure dump | `"never"` |
 | `diagnostic_settings_sweep` | `IBC_DIAGNOSTIC_SETTINGS_SWEEP` | Log a dump of each Global Configuration tree node in `labels.settings.sweep_paths` (see `docs/Configuration.md`'s "Diagnostics") | `false` |
 | (env only) | `IBC_APP_DIR`, `--app-dir` | Override file locations (config/log/run) for container mode; `--app-dir`/`init`/`run` set the env var for the invocation, same effect |
 
@@ -461,7 +461,8 @@ or both.
   `logWindow` posture, mapped to our DEBUG level here) — e.g. `event: window_opened
   class=ibgateway.ax title='IBKR Gateway' seq=1`. Event content is window metadata
   only, never field values. `window_activated`/`window_deactivated` lines also appear
-(with `visible=`); they are only recorded, never acted on.
+(with `visible=`); they never reach recognisers or login, and only
+`diagnostic_when="activate"` uses them (to dump a window).
 - **`gateway-{instance}.log`** — same `log_sink=file`/`std` split as above; a plain
   drain of TWS/Gateway's own stdout/stderr, captured for the process's whole life
   either way. Used to diagnose issues *inside* Gateway itself (JWPRINT prints, JVM

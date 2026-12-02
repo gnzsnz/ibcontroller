@@ -117,7 +117,7 @@ variables only.
 | `DismissNSEComplianceNotice` | none | Not implemented (#126). |
 | `CommandServerPort`, `ControlFrom`, `BindAddress` | none | Not implemented (command server). |
 | `LogStructureScope` | `diagnostic_scope` | Implemented. |
-| `LogStructureWhen` | `diagnostic_when` | Implemented (no `activate` value). |
+| `LogStructureWhen` | `diagnostic_when` | Implemented, including `activate`. |
 | `IncludeStackTraceForExceptions` | none | Not implemented as a setting. |
 
 `LogComponents`, `CommandPrompt` and `SuppressInfoMessages` are left out: they are deprecated in IBC

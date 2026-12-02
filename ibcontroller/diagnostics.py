@@ -11,6 +11,9 @@ the log sink below (`log_sink`) is the only one shipped now, but an
 interactive `diagnose` CLI or a control-API handler can pass a different
 sink later without touching capture or trigger logic.
 
+With `DiagnosticWhen.ACTIVATE` the watcher also subscribes to the
+dispatcher's observation signal, the only consumer of activation events.
+
 Off by default (`Config.diagnostic_when` defaults to `NEVER`)."""
 
 from __future__ import annotations
@@ -87,17 +90,19 @@ async def watch_for_diagnostics(
     window is already gone by the time this task reacts to the push over
     the socket -- no in-process synchronous hook the way IBC's own
     same-JVM listener has); `sink` still gets called, with a one-line
-    fallback noting the window's identity instead of its structure."""
+    fallback noting the window's identity instead of its structure. `ACTIVATE`
+    dumps on open and on each `window_activated`; `window_deactivated` is
+    ignored."""
     if when is DiagnosticWhen.NEVER:
         return
 
-    wanted_kinds = (
-        {"window_opened"}
-        if when is DiagnosticWhen.OPEN
-        else {"window_opened", "window_closed"}
-    )
+    wanted_kinds = {
+        DiagnosticWhen.OPEN: {"window_opened"},
+        DiagnosticWhen.OPENCLOSE: {"window_opened", "window_closed"},
+        DiagnosticWhen.ACTIVATE: {"window_opened", "window_activated"},
+    }[when]
 
-    with dispatcher.subscribe() as sub:
+    with dispatcher.subscribe(observations=when is DiagnosticWhen.ACTIVATE) as sub:
         async for event in sub:
             if event.kind not in wanted_kinds:
                 continue

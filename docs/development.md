@@ -326,10 +326,11 @@ and records but never interprets: what a command or an event means is decided ab
 - **Owns:** one `Dispatcher` per instance: both L3 connections, command serialization (one FIFO
   worker, one command on the wire at a time), event fan-out, and the optional wire trace.
 - **Provides:** `send(request)`, `windows` (read-only registry of the open windows
-  by `window_id`), `subscribe()` (an eager, ordered, buffered stream of `WindowEvent`s with
+  by `window_id`), `subscribe(observations=False)` (an eager, ordered, buffered stream of `WindowEvent`s with
   `wait(kind, matches, timeout)`), `tasks` (for L6 to detect a lost connection: the
   event reader ends on an event connection loss, the command worker on a broken command
-  connection), `start`/`stop`.
+  connection), `start`/`stop`. Activation events (`window_activated`/`window_deactivated`) are
+  traced and logged, never tracked, and sent only to `subscribe(observations=True)` subscribers.
 - **Rules:** never interprets commands or events beyond routing them and keeping `windows`
   (idempotent updates keyed by `window_id`; a `snapshot` replaces it). An `overflow` event ends the
   event reader with `ProtocolError` (events were lost, so `windows` can't be trusted). `stop()` never raises and
@@ -423,7 +424,8 @@ call each other.
     a dialog that carries a login outcome or announces an exit. L6 receives the catalog from
     `main.run_async`, loaded once at startup.
 - **Known deviations:**
-  - `recognisers.py` and `diagnostics.py` iterate `Dispatcher.subscribe()` directly instead of going
+  - `recognisers.py` and `diagnostics.py` iterate `Dispatcher.subscribe()` directly (`diagnostics.py`
+    also with `observations=True` for `activate`) instead of going
     through L5-1.
   - Scheduled shutdown timing lives in L6 (`schedule.py` maths, `control_loop.py` trigger); the
     shutdown itself is Management's `clean_shutdown`.

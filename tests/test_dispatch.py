@@ -787,3 +787,49 @@ async def test_activation_debug_line_shows_visible(sock_path, event_sock_path, c
     assert any(
         "event: window_activated" in m and "visible=True" in m for m in caplog.messages
     )
+
+
+async def test_observation_subscription_receives_activation(sock_path, event_sock_path):
+    """Only an observations subscription sees activation events, in wire order."""
+    scripted = [
+        _opened(1, "w1"),
+        _observation(2, "window_activated", "w1", True),
+        _observation(3, "window_deactivated", "w1", False),
+    ]
+    async with (
+        FakeCommandServer(sock_path, lambda _req: {"ok": True}),
+        FakeEventServer(event_sock_path, scripted),
+    ):
+        dispatcher = Dispatcher(
+            AgentCommandConnection(sock_path), AgentEventConnection(event_sock_path)
+        )
+        plain: list[str] = []
+        observed: list[str] = []
+        with (
+            dispatcher.subscribe() as plain_sub,
+            dispatcher.subscribe(observations=True) as obs_sub,
+        ):
+            await dispatcher.start()
+            await asyncio.wait([dispatcher.tasks[0]], timeout=2)
+            for sub, out in ((plain_sub, plain), (obs_sub, observed)):
+                while not sub._queue.empty():
+                    out.append(sub._queue.get_nowait().kind)
+        await dispatcher.stop()
+    assert plain == ["window_opened"]
+    assert observed == ["window_opened", "window_activated", "window_deactivated"]
+
+
+async def test_observation_subscription_is_disconnected_on_exit(
+    sock_path, event_sock_path
+):
+    async with (
+        FakeCommandServer(sock_path, lambda _req: {"ok": True}),
+        FakeEventServer(event_sock_path, []),
+    ):
+        dispatcher = Dispatcher(
+            AgentCommandConnection(sock_path), AgentEventConnection(event_sock_path)
+        )
+        with dispatcher.subscribe(observations=True):
+            assert len(dispatcher._observation_events) == 1
+        assert len(dispatcher._observation_events) == 0
+        assert len(dispatcher._window_events) == 0

@@ -302,12 +302,13 @@ class DiagnosticScope(StrEnum):
 
 class DiagnosticWhen(StrEnum):
     """When `diagnostics.watch_for_diagnostics` dumps a window -- input from
-    IBC's `LogStructureWhen`, minus `activate` (no matching `WindowEvent`
-    kind exists today; only `window_opened`/`window_closed`). NEVER is the
-    default -- diagnostics ship inert until explicitly opted into."""
+    IBC's `LogStructureWhen`. ACTIVATE dumps on open and on each activation,
+    as IBC does. NEVER is the default -- diagnostics ship inert until
+    explicitly opted into."""
 
     OPEN = "open"
     OPENCLOSE = "openclose"
+    ACTIVATE = "activate"
     NEVER = "never"
 
 

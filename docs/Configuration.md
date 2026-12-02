@@ -91,7 +91,7 @@ Settings that drive the behaviour of `ibcontroller` itself.
 | `log_sink` | `IBC_LOG_SINK` | `"std"` (console only) or `"file"` (only `ibcontroller-{instance}.log`/`gateway-{instance}.log`, under `log_dir`) -- exclusive, not both. Also covers Gateway/TWS's own console output, not just ibcontroller's own log. Doesn't affect the wire trace above, which stays file-only regardless | `"std"` |
 | `java_heap_size` | `IBC_JAVA_HEAP_SIZE` | JVM heap for TWS/Gateway at launch, e.g. `"1024m"`/`"4g"`. Overrides the `-Xmx` line in the installed `.vmoptions` file; bare size, no `-Xmx` prefix | `None` (unchanged) |
 | `diagnostic_scope` | `IBC_DIAGNOSTIC_SCOPE` | Which windows get a structure dump logged: `"known"` (recognised by a built-in/declarative recogniser), `"unknown"`, or `"all"` -- see "Diagnostics" below | `"known"` |
-| `diagnostic_when` | `IBC_DIAGNOSTIC_WHEN` | When to log a structure dump: `"open"`, `"openclose"`, or `"never"` (off) -- see "Diagnostics" below | `"never"` |
+| `diagnostic_when` | `IBC_DIAGNOSTIC_WHEN` | When to log a structure dump: `"open"`, `"openclose"`, `"activate"`, or `"never"` (off) -- see "Diagnostics" below | `"never"` |
 | `diagnostic_settings_sweep` | `IBC_DIAGNOSTIC_SETTINGS_SWEEP` | Log a dump of every Global Configuration tree node in `labels.settings.sweep_paths` -- see "Diagnostics" below | `false` |
 
 ## TWS/ibgateway specific settings
@@ -238,7 +238,11 @@ a built-in replacement for poking the agent socket directly with
 `socat`/`nc`. `diagnostic_scope` picks which windows qualify:
 `"known"` (recognised by a built-in or declarative recogniser),
 `"unknown"` (not recognised by any), or `"all"`. `diagnostic_when` picks
-which events trigger a dump: `"open"`, `"openclose"`, or `"never"`.
+which events trigger a dump: `"open"`, `"openclose"`, `"activate"`, or `"never"`.
+`"activate"` dumps a window when it opens and each time it is activated (IBC
+`LogStructureWhen=activate`), so a new window is dumped twice. Every focus change
+between windows dumps, so use it for a short reproduction only. Dumps run on the
+agent's UI thread.
 Dumps land in `ibcontroller-{instance}.log` at `INFO` level.
 
 `diagnostic_settings_sweep` (default `false`) is independent of those two:
@@ -266,7 +270,8 @@ screen, and the log may have an `unhandled window` line for it.
    is the console output.
 3. `window_activated` and `window_deactivated` lines in
    `events-{instance}.jsonl` show a window hidden and then shown again. They are
-   only recorded, never acted on.
+   traced and logged and never reach recognisers or login; only
+   `diagnostic_when="activate"` uses them, to dump the window.
 4. Credentials are not written to these files (`dump` redacts them), but skim
    them before posting.
 

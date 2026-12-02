@@ -120,8 +120,8 @@
 # declarative recogniser), "unknown", or "all" (env: IBC_DIAGNOSTIC_SCOPE)
 # Default "known"
 # diagnostic_scope = "known"
-# diagnostic_when: which events trigger a dump -- "open", "openclose", or "never"
-# (off) (env: IBC_DIAGNOSTIC_WHEN)
+# diagnostic_when: which events trigger a dump -- "open", "openclose", "activate", or
+# "never" (off) (env: IBC_DIAGNOSTIC_WHEN)
 # Default "never"
 # diagnostic_when = "open"
 # diagnostic_settings_sweep: while the Global Configuration dialog is open, log a dump

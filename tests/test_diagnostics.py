@@ -304,3 +304,100 @@ async def test_watch_for_diagnostics_survives_a_failed_dump(
     assert dumps == ["w1", "w2"]
     assert len(calls) == 1
     assert any("diagnostic dump failed" in m for m in caplog.messages)
+
+
+async def _run_watcher(
+    sock_path, event_sock_path, scope, when, emissions, registry=None
+):
+    """Runs the watcher, performs `emissions(dispatcher)`, returns
+    `(sink_calls, dump_command_count)`."""
+    dumps = []
+
+    def responder(request):
+        if request.get("cmd") == "dump":
+            dumps.append(request)
+            return {
+                "ok": True,
+                "components": [{"class": "javax.swing.JLabel"}],
+            }
+        return {"ok": True}
+
+    calls = []
+    async with (
+        FakeCommandServer(sock_path, responder),
+        FakeEventServer(event_sock_path, []),
+    ):
+        dispatcher = await _start(sock_path, event_sock_path)
+        try:
+            watcher = asyncio.ensure_future(
+                watch_for_diagnostics(
+                    registry or RecognizerRegistry([]),
+                    dispatcher,
+                    scope,
+                    when,
+                    sink=lambda event, text: calls.append((event, text)),
+                )
+            )
+            await asyncio.sleep(0.05)
+            emissions(dispatcher)
+            await asyncio.sleep(0.2)
+            watcher.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await watcher
+        finally:
+            await dispatcher.stop()
+    return calls, len(dumps)
+
+
+async def test_activate_dumps_on_window_activated(sock_path, event_sock_path):
+    calls, _ = await _run_watcher(
+        sock_path,
+        event_sock_path,
+        DiagnosticScope.ALL,
+        DiagnosticWhen.ACTIVATE,
+        lambda d: d._observation_events.emit(_event("window_activated", "Main")),
+    )
+    assert len(calls) == 1
+    assert calls[0][0].kind == "window_activated"
+    assert "javax.swing.JLabel" in calls[0][1]
+
+
+async def test_activate_also_dumps_on_open_but_ignores_deactivated(
+    sock_path, event_sock_path
+):
+    def emit(dispatcher):
+        dispatcher._window_events.emit(_event("window_opened", "Main"))
+        dispatcher._observation_events.emit(_event("window_deactivated", "Main"))
+
+    calls, _ = await _run_watcher(
+        sock_path,
+        event_sock_path,
+        DiagnosticScope.ALL,
+        DiagnosticWhen.ACTIVATE,
+        emit,
+    )
+    assert [c[0].kind for c in calls] == ["window_opened"]
+
+
+async def test_open_ignores_activation_events(sock_path, event_sock_path):
+    calls, dumps = await _run_watcher(
+        sock_path,
+        event_sock_path,
+        DiagnosticScope.ALL,
+        DiagnosticWhen.OPEN,
+        lambda d: d._observation_events.emit(_event("window_activated", "Main")),
+    )
+    assert calls == []
+    assert dumps == 0
+
+
+async def test_activate_respects_scope(sock_path, event_sock_path):
+    calls, _ = await _run_watcher(
+        sock_path,
+        event_sock_path,
+        DiagnosticScope.KNOWN,
+        DiagnosticWhen.ACTIVATE,
+        lambda d: d._observation_events.emit(_event("window_activated", "Unrelated")),
+        registry=RecognizerRegistry([DialogRecognizer(_ENTRY, "on")]),
+    )
+    assert calls == []
