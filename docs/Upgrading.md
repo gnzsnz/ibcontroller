@@ -1,5 +1,13 @@
 # Upgrading
 
+## From v0.2.0 to v0.2.1
+
+No breaking changes.
+
+### New
+
+- `send_market_data_in_lots_us_stocks = true` and `api_precautions_bypass_route_marketable_to_bbo = true` no longer block the settings step.
+
 ## From v0.1.x to v0.2.0
 
 v0.2.0 is a breaking release. There is no compatibility layer and there are no aliases: a name that
@@ -94,7 +102,7 @@ variables only.
 | `BypassOrderPrecautions`, `BypassBondWarning`, `BypassNegativeYieldToWorstConfirmation`, `BypassCalledBondWarning`, `BypassSameActionPairTradeWarning`, `BypassPriceBasedVolatilityRiskWarning`, `BypassRedirectOrderWarning`, `BypassNoOverfillProtectionPrecaution` | `api_precautions_bypass_order_precautions`, `_bond_warning`, `_negative_yield_to_worst`, `_called_bond_warning`, `_same_action_pair_trade`, `_price_based_volatility`, `_redirect_order_warning`, `_no_overfill_protection` | Implemented. |
 | `BypassUSStocksMarketDataInSharesWarning` | none | Not planned: the control is not on the current panel. |
 | `AcceptBidAskLastSizeDisplayUpdateNotification` | none | Not implemented (#135). |
-| `SendMarketDataInLotsForUSstocks` | `send_market_data_in_lots_us_stocks` | Partial: `false` works, `true` blocks on a modal (#132). |
+| `SendMarketDataInLotsForUSstocks` | `send_market_data_in_lots_us_stocks` | Implemented. |
 | `TrustedTwsApiClientIPs` | none | Not implemented (FIX only). |
 | `ResetOrderIdsAtStart`, `ConfirmOrderIdReset` | none | Not implemented. |
 | `AutoLogoffTime` | `auto_logoff_time` | Implemented; unverified live. |
