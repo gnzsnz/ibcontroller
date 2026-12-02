@@ -382,16 +382,22 @@ class LoginManager:
                     await poll
 
     async def _poll_tws_2fa_frame(self) -> None:
-        """Sets `MFA_IN_PROGRESS` while the login frame shows the 2FA heading.
-        Best effort: `state` is status only, so a failed check ends the poll
-        instead of the login."""
+        """Sets `MFA_IN_PROGRESS` while the login frame shows the 2FA heading,
+        then keeps checking the frame for the device list until a selection
+        ran: the list can appear after the heading (for example after
+        `Change security device`). Best effort: `state` is status only, so a
+        failed check ends the poll instead of the login."""
         label = self._labels.mfa.tws_frame_label
         while True:
             await asyncio.sleep(_TWS_2FA_POLL_SECONDS)
-            if (
-                self.state is not LoginState.LOGGING_IN
-                or self._login_frame_window_id is None
-            ):
+            if self._login_frame_window_id is None:
+                continue
+            awaiting_device = (
+                self.state is LoginState.MFA_IN_PROGRESS
+                and not self._config.read_only_login
+                and not self._device_selection_done
+            )
+            if self.state is not LoginState.LOGGING_IN and not awaiting_device:
                 continue
             try:
                 components = await dump(
@@ -402,6 +408,11 @@ class LoginManager:
             except Exception as exc:
                 logger.warning("IBController > 2FA frame poll stopped: %s", exc)
                 return
+            if awaiting_device:
+                await self._select_second_factor_device(
+                    self._login_frame_window_id, components
+                )
+                continue
             if self.state is LoginState.LOGGING_IN and any(
                 label_matches(label, c.accessible_name) or label_matches(label, c.text)
                 for c in components

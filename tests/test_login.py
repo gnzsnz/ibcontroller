@@ -2234,6 +2234,59 @@ async def test_tws_poll_selects_device_on_second_factor_frame(
     assert [c["window_id"] for c in _ok_clicks(calls)] == ["w1"]
 
 
+async def test_tws_poll_selects_device_when_list_follows_the_heading(
+    sock_path, event_sock_path, monkeypatch
+):
+    """The TWS login frame can show the remembered device's screen first and the
+    device list only later (after `Change security device`); the poll must still
+    select once the list appears, not only on the tick that saw the heading."""
+    calls: list[dict] = []
+    heading_only = [_TWS_DEVICE_FRAME[0]]
+    dumps = 0
+
+    def responder(request):
+        nonlocal dumps
+        if request.get("cmd") == "dump":
+            dumps += 1
+            calls.append(request)
+            frame = heading_only if dumps <= 3 else _TWS_DEVICE_FRAME
+            return {"ok": True, "components": frame}
+        return _device_responder(calls)(request)
+
+    monkeypatch.setattr("ibcontroller.login._TWS_2FA_POLL_SECONDS", 0.01)
+    async with (
+        FakeCommandServer(sock_path, responder),
+        FakeEventServer(event_sock_path, []),
+    ):
+        dispatcher = await _start(sock_path, event_sock_path)
+        manager = LoginManager(
+            _config(
+                program=Program.TWS,
+                trading_mode=TradingMode.LIVE,
+                second_factor_device="IB Key",
+            ),
+            LABELS,
+            dispatcher,
+            restart_expected=False,
+        )
+        try:
+            task = asyncio.ensure_future(manager.run(login_timeout=5.0))
+            await _feed(
+                dispatcher,
+                [_window_event(1, "window_opened", _TWS_LOGIN_CLASS, _TWS_TITLE, "w1")],
+            )
+            await asyncio.sleep(0.3)
+            dispatcher._window_events.emit(
+                _window_event(2, "window_opened", _TWS_MAIN_CLASS, _TWS_TITLE, "w-main")
+            )
+            await asyncio.wait_for(task, timeout=2.0)
+        finally:
+            await dispatcher.stop()
+    selects = [c for c in calls if c["cmd"] == "select_list"]
+    assert [(c["item"], c["window_id"]) for c in selects] == [("IB Key", "w1")]
+    assert [c["window_id"] for c in _ok_clicks(calls)] == ["w1"]
+
+
 async def test_tws_read_only_login_wins_over_device_selection(
     sock_path, event_sock_path, monkeypatch
 ):
