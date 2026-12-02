@@ -13,10 +13,12 @@ import javax.swing.AbstractButton;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 import javax.swing.JTextField;
 import javax.swing.JTree;
+import javax.swing.ListModel;
 import javax.swing.MenuElement;
 import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
@@ -24,12 +26,13 @@ import javax.swing.tree.TreeModel;
 import javax.swing.tree.TreePath;
 
 /**
- * {@code SET_TEXT}/{@code CLICK}/{@code SET_CHECKBOX}, EDT-dispatched (Java Agent document sec
- * 03, sec 05, sec 07).
+ * {@code SET_TEXT}/{@code CLICK}/{@code SET_CHECKBOX}/{@code SELECT_LIST}, EDT-dispatched (Java
+ * Agent document sec 03, sec 05, sec 07).
  *
- * <p>{@code SET_TEXT}/{@code SET_CHECKBOX} use {@code invokeAndWait}
- * ({@link ComponentLookup#runOnEdt}) -- neither can open a modal dialog, so the caller can trust
- * the response immediately. {@code CLICK}'s lookup is still {@code invokeAndWait} (so a missing
+ * <p>{@code SET_TEXT}/{@code SET_CHECKBOX}/{@code SELECT_LIST} change state directly on the EDT
+ * ({@code invokeAndWait}, {@link ComponentLookup#runOnEdt}) and never click, so none opens a
+ * modal dialog and the caller can trust the response immediately. {@code CLICK} and
+ * {@code NAVIGATE_MENU} defer the click. {@code CLICK}'s lookup is still {@code invokeAndWait} (so a missing
  * target fails fast), but the actual {@code doClick()} is {@code invokeLater} -- it may open a
  * modal that blocks the EDT, so waiting synchronously for it risks deadlock; the caller confirms
  * the effect via an event or a follow-up read, not this response.
@@ -104,13 +107,87 @@ final class WriteOps {
                         error[0] = new ComponentLookup.ElementNotFoundException(target);
                         return;
                     }
-                    if (button.isSelected() != checked) {
-                        button.doClick();
-                    }
+                    applyCheckbox(button, checked);
                 });
         if (error[0] != null) {
             throw error[0];
         }
+    }
+
+    /** Sets the state directly, only when it differs; never clicks, so no confirmation modal
+     * a click would trigger can open. */
+    static void applyCheckbox(AbstractButton button, boolean checked) {
+        if (button.isSelected() != checked) {
+            button.setSelected(checked);
+        }
+    }
+
+    /**
+     * Selects the first entry of a {@code JList} whose text equals {@code item}. With a
+     * {@code windowId} only that window is searched; otherwise the first list found in any
+     * displayable window.
+     */
+    static void selectList(String item, String windowId) {
+        Window scope = resolveScope(windowId);
+        ComponentLookup.runOnEdt(
+                () -> {
+                    JList<?> list = null;
+                    if (scope != null) {
+                        list = findFirstList(scope);
+                    } else {
+                        for (Window window : Window.getWindows()) {
+                            if (!window.isDisplayable()) {
+                                continue;
+                            }
+                            list = findFirstList(window);
+                            if (list != null) {
+                                break;
+                            }
+                        }
+                    }
+                    if (list == null) {
+                        throw new ComponentLookup.ListNotFoundException("no JList in window", null);
+                    }
+                    selectItem(list, item);
+                });
+    }
+
+    /** First {@code JList} in tree order (parent before children), or {@code null}. */
+    static JList<?> findFirstList(Component root) {
+        if (root instanceof JList<?> list) {
+            return list;
+        }
+        if (root instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                JList<?> found = findFirstList(child);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Selects the first entry whose trimmed text matches {@code item} as a whole, ignoring
+     * case, and returns its index.
+     *
+     * @throws ComponentLookup.ListNotFoundException when no entry matches; carries every
+     *     entry's trimmed text in list order
+     */
+    static int selectItem(JList<?> list, String item) {
+        ListModel<?> model = list.getModel();
+        List<String> items = new ArrayList<>();
+        for (int i = 0; i < model.getSize(); i++) {
+            items.add(String.valueOf(model.getElementAt(i)).strip());
+        }
+        for (int i = 0; i < items.size(); i++) {
+            if (ComponentLookup.labelMatches(item, items.get(i))) {
+                list.setSelectedIndex(i);
+                return i;
+            }
+        }
+        throw new ComponentLookup.ListNotFoundException("no list item equal to " + item, items);
     }
 
     static void click(String target, String windowId) {

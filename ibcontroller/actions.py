@@ -35,6 +35,7 @@ from ibcontroller.agent_client import (
     GetText,
     MenuItemExists,
     NavigateMenu,
+    SelectList,
     SetCheckbox,
     SetText,
     SetTextNearLabel,
@@ -102,9 +103,23 @@ async def toggle(
     window_id: str | None = None,
 ) -> None:
     """Sets `label`'s checkbox to `checked`. Idempotent on the agent side --
-    only clicks if the current state differs from `checked`. `window_id`, if
-    given, scopes the action to one window."""
+    calls `setSelected()` only if the current state differs from `checked`,
+    and never clicks, so no confirmation modal opens. `window_id`, if given,
+    scopes the action to one window."""
     await dispatcher.send(SetCheckbox(label, checked, window_id))
+
+
+async def select_list(
+    dispatcher: Dispatcher, item: str, *, window_id: str | None = None
+) -> None:
+    """Selects the entry `item` in the first `JList` of `window_id` (or the
+    first list found when no `window_id`), matching the whole text ignoring
+    case and surrounding whitespace. Raises `ElementNotFoundError` when there
+    is no list (`items` is `None`) or no matching entry (`items` holds the
+    entries, in list order), and `WindowGoneError` for a stale `window_id`.
+    The caller clicks `OK` itself. Not fire-and-forget: the selection is set
+    when the call returns."""
+    await dispatcher.send(SelectList(item, window_id))
 
 
 async def dismiss(
@@ -276,6 +291,7 @@ ACTIONS: dict[str, Callable[..., Awaitable[object]]] = {
     "type_text": type_text,
     "click": click,
     "toggle": toggle,
+    "select_list": select_list,
     "dismiss": dismiss,
     "read_text": read_text,
     "navigate_menu": navigate_menu,

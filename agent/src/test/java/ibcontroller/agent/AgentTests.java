@@ -22,6 +22,8 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.awt.Component;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JList;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
@@ -50,6 +52,18 @@ public final class AgentTests {
         run("label lookup matches text ignoring case and not by substring", AgentTests::labelLookup);
         run("label lookup prefers nothing longer", AgentTests::labelLookupWhole);
         run("config dialog title ignores case", AgentTests::configTitle);
+        run("select_list without an item is bad_request", AgentTests::selectListBadRequest);
+        run("select_list with a stale window_id is window_gone", AgentTests::selectListStaleWindow);
+        run(
+                "selectItem matches ignoring case and whitespace",
+                AgentTests::selectItemMatchesIgnoringCaseAndWhitespace);
+        run("selectItem takes the first of equal entries", AgentTests::selectItemTakesFirstOfEqualEntries);
+        run(
+                "selectItem miss reports trimmed items in order",
+                AgentTests::selectItemMissReportsTrimmedItemsInOrder);
+        run("findFirstList takes the first in tree order", AgentTests::findFirstListTakesFirstInTreeOrder);
+        run("notFoundResponse carries items", AgentTests::notFoundResponseCarriesItems);
+        run("applyCheckbox sets without clicking", AgentTests::applyCheckboxSetsWithoutClicking);
         if (failures > 0) {
             System.out.println(failures + " test(s) failed");
             System.exit(1);
@@ -324,6 +338,98 @@ public final class AgentTests {
         JLabel exact = new JLabel("Socket port");
         panel.add(exact);
         check(WriteOps.findLabelByTextIn(panel, "socket port") == exact, "wrong label");
+    }
+
+    private static JList<String> listOf(String... entries) {
+        return new JList<>(entries);
+    }
+
+    private static void selectListBadRequest() {
+        Object response = Protocol.dispatch("{\"cmd\":\"select_list\",\"window_id\":\"x\"}");
+        check(
+                response.toString().contains("error=bad_request"),
+                "expected bad_request, got " + response);
+    }
+
+    private static void selectListStaleWindow() {
+        Object response =
+                Protocol.dispatch(
+                        "{\"cmd\":\"select_list\",\"item\":\"a\",\"window_id\":\"nope\"}");
+        check(
+                response.toString().contains("error=window_gone"),
+                "expected window_gone, got " + response);
+    }
+
+    private static void selectItemMatchesIgnoringCaseAndWhitespace() {
+        JList<String> list = listOf("Phone 1", " Phone 2 ");
+        int index = WriteOps.selectItem(list, "phone 2");
+        check(index == 1, "index " + index);
+        check(list.getSelectedIndex() == 1, "selected " + list.getSelectedIndex());
+    }
+
+    private static void selectItemTakesFirstOfEqualEntries() {
+        JList<String> list = listOf("Phone", "Other", " phone ");
+        check(WriteOps.selectItem(list, "PHONE") == 0, "not the lower index");
+    }
+
+    private static void selectItemMissReportsTrimmedItemsInOrder() {
+        JList<String> list = listOf("Phone 1", " Phone 2 ");
+        try {
+            WriteOps.selectItem(list, "nope");
+            check(false, "expected ListNotFoundException");
+        } catch (ComponentLookup.ListNotFoundException e) {
+            check(
+                    e.items.equals(List.of("Phone 1", "Phone 2")),
+                    "items " + e.items);
+        }
+        check(list.getSelectedIndex() == -1, "selection changed");
+        try {
+            WriteOps.selectItem(listOf(), "nope");
+            check(false, "expected ListNotFoundException");
+        } catch (ComponentLookup.ListNotFoundException e) {
+            check(e.items != null && e.items.isEmpty(), "items " + e.items);
+        }
+    }
+
+    private static void findFirstListTakesFirstInTreeOrder() {
+        JPanel root = new JPanel();
+        JPanel nested = new JPanel();
+        JList<String> a = listOf("a");
+        JList<String> b = listOf("b");
+        nested.add(a);
+        root.add(nested);
+        root.add(b);
+        check(WriteOps.findFirstList(root) == a, "not list A");
+        check(WriteOps.findFirstList(new JPanel()) == null, "expected null");
+    }
+
+    private static void notFoundResponseCarriesItems() {
+        Map<String, Object> with =
+                Protocol.notFoundResponse(
+                        new ComponentLookup.ListNotFoundException(
+                                "x", List.of("Phone 1", "Phone 2")));
+        check("not_found".equals(with.get("error")), "error " + with);
+        check(
+                Protocol.Json.write(with).contains("\"items\":[\"Phone 1\",\"Phone 2\"]"),
+                "json " + Protocol.Json.write(with));
+        Map<String, Object> without =
+                Protocol.notFoundResponse(new ComponentLookup.ListNotFoundException("x", null));
+        check(!without.containsKey("items"), "items present " + without);
+    }
+
+    private static void applyCheckboxSetsWithoutClicking() {
+        JCheckBox box = new JCheckBox();
+        int[] items = new int[1];
+        int[] actions = new int[1];
+        box.addItemListener(e -> items[0]++);
+        box.addActionListener(e -> actions[0]++);
+        WriteOps.applyCheckbox(box, true);
+        check(box.isSelected(), "not selected");
+        check(items[0] == 1 && actions[0] == 0, "items " + items[0] + " actions " + actions[0]);
+        WriteOps.applyCheckbox(box, true);
+        check(items[0] == 1, "changed again");
+        WriteOps.applyCheckbox(box, false);
+        check(!box.isSelected(), "still selected");
     }
 
     private static void configTitle() {

@@ -100,7 +100,7 @@ agent/src/main/java/ibcontroller/agent/
   AgentMain.java         — entry point: both sockets, EventBridge installed before Gateway launches
   Protocol.java          — command accept loop, hand-rolled JSON codec, full command dispatch
   ComponentLookup.java   — read-only Swing tree walk, dump/get_text
-  WriteOps.java          — EDT-dispatched writes, set_text/set_checkbox/click
+  WriteOps.java          — EDT-dispatched writes, set_text/set_checkbox/select_list/click
   EventBridge.java       — AWTEventListener install + NDJSON event forwarding
   Security.java          — password redaction, the credential-field boundary
 agent/src/test/java/ibcontroller/agent/
@@ -254,7 +254,8 @@ optional wherever it is listed and scopes the lookup to one window; a closed win
 | `dump`                | `window` (title filter), `window_id`             | `components`                     | wait                               |
 | `get_text`            | `target`, `window_id`                            | `value`                          | wait; refuses a password field     |
 | `set_text`            | `target`, `value`, `window_id`                   | none                             | wait                               |
-| `set_checkbox`        | `target`, `checked`, `window_id`                 | none                             | wait; clicks only if state differs |
+| `set_checkbox`        | `target`, `checked`, `window_id`                 | none                             | wait; `setSelected()` only if state differs, never clicks |
+| `select_list`         | `item`, `window_id`                              | none                             | wait; first JList, whole-label match; not_found carries items |
 | `click`               | `target`, `window_id`                            | none                             | click deferred; effect unconfirmed |
 | `navigate_menu`       | `path` (`File/Exit`), `window_id`                | `clicked`                        | click deferred; disabled item: `clicked` false |
 | `expand_tree`         | `path`, `window_id`                              | none                             | wait                               |
@@ -265,7 +266,7 @@ Errors on the command socket:
 
 | Code                       | L3 exception             | Meaning                                                                 |
 | -------------------------- | ------------------------ | ----------------------------------------------------------------------- |
-| `not_found`                | `ElementNotFoundError`   | No component or menu path matches the target.                           |
+| `not_found`                | `ElementNotFoundError`   | No component or menu path matches the target; for `select_list` an `items` list when the list exists but has no such entry. |
 | `refused_credential_field` | `CredentialRefusedError` | `get_text` on a password field.                                         |
 | `bad_request`              | `BadRequestError`        | Malformed JSON or a missing or wrongly typed field; the connection stays usable. |
 | `unknown_command`          | `UnknownCommandError`    | The `cmd` is not in the table above.                                    |
@@ -365,7 +366,8 @@ directly; the actions are their only way to the UI.
 | Action                              | Agent side (L2)                                    | Returns when                                               |
 | ----------------------------------- | -------------------------------------------------- | ---------------------------------------------------------- |
 | `type_text`, `type_text_near_label` | `setText` on the EDT, awaited                      | value set                                                  |
-| `toggle`                            | `doClick()` on the EDT, awaited, only if state differs | state set                                              |
+| `toggle`                            | `setSelected()` on the EDT, awaited, only if state differs | state set                                          |
+| `select_list`                       | `setSelectedIndex` on the EDT, awaited             | entry selected                                             |
 | `click`, `dismiss`                  | lookup awaited, `doClick()` deferred               | agent accepted the command; the effect has not happened yet |
 | `navigate_menu`                     | as `click`; `clicked` is false for a disabled item | accepted; Python retries a disabled item and an unresolved path |
 | `expand_tree`                       | selection on the EDT, awaited                      | panel swapped                                              |

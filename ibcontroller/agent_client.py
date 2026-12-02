@@ -33,7 +33,15 @@ class AgentClientError(TransientError):
 
 
 class ElementNotFoundError(AgentClientError):
-    """The target component could not be found (agent error code `not_found`)."""
+    """The target component could not be found (agent error code `not_found`).
+
+    `items` is set only for `select_list` when the list exists but has no such
+    entry: the entries shown, in list order. `None` otherwise.
+    """
+
+    def __init__(self, detail: str = "", items: list[str] | None = None) -> None:
+        super().__init__(detail)
+        self.items = items
 
 
 class CredentialRefusedError(AgentClientError):
@@ -331,12 +339,24 @@ class SetText(_Ack):
 
 @attrs.define(frozen=True)
 class SetCheckbox(_Ack):
-    """Sets the checked state of the component identified by `target`.
-    `window_id`, if given, scopes the search to one window."""
+    """Sets the checked state of the component identified by `target` with
+    `setSelected()`, only when it differs. Never clicks, so no confirmation
+    modal opens. `window_id`, if given, scopes the search to one window."""
 
     cmd: ClassVar[str] = "set_checkbox"
     target: str
     checked: bool
+    window_id: str | None = None
+
+
+@attrs.define(frozen=True)
+class SelectList(_Ack):
+    """Selects the entry of a `JList` whose text equals `item` (whole text,
+    ignoring case and surrounding whitespace). `window_id`, if given, scopes
+    the search to one window; otherwise the first list found is used."""
+
+    cmd: ClassVar[str] = "select_list"
+    item: str
     window_id: str | None = None
 
 
@@ -535,6 +555,12 @@ class AgentCommandConnection:
         `error` code (`AgentError` if the code isn't recognised)."""
         code = response.get("error", "agent_error")
         detail = str(response.get("detail", ""))
+        if code == "not_found":
+            items = response.get("items")
+            raise ElementNotFoundError(
+                detail,
+                [str(x) for x in items] if isinstance(items, list) else None,
+            )
         raise _ERROR_CODES.get(code, AgentError)(detail)
 
     async def request[R](self, request: Request[R]) -> R:

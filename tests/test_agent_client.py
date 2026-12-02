@@ -594,6 +594,36 @@ async def test_error_codes_map_to_typed_exceptions(sock_path, code, exc_type):
                 await conn.request(GetText("Password"))
 
 
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [
+        ({"items": ["a", "b"]}, ["a", "b"]),
+        ({}, None),
+        ({"items": []}, []),
+        ({"items": "nope"}, None),
+    ],
+)
+async def test_not_found_carries_items(sock_path, extra, expected):
+    def responder(_req):
+        return {"ok": False, "error": "not_found", "detail": "boom", **extra}
+
+    async with FakeCommandServer(sock_path, responder):
+        async with AgentCommandConnection(sock_path) as conn:
+            with pytest.raises(ElementNotFoundError) as info:
+                await conn.request(GetText("x"))
+    assert info.value.items == expected
+
+
+async def test_window_gone_raises_window_gone_error(sock_path):
+    def responder(_req):
+        return {"ok": False, "error": "window_gone", "detail": "gone"}
+
+    async with FakeCommandServer(sock_path, responder):
+        async with AgentCommandConnection(sock_path) as conn:
+            with pytest.raises(WindowGoneError):
+                await conn.request(GetText("x"))
+
+
 async def test_malformed_response_raises_protocol_error(sock_path):
     sock = sock_path
 
