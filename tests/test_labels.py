@@ -26,6 +26,8 @@ def test_bundled_default_loads_and_structures():
     assert labels.mfa.title == "Second Factor Authentication"
     assert labels.mfa.tws_frame_label == "SECOND FACTOR AUTHENTICATION"
     assert labels.mfa.read_only_button == "Enter Read Only"
+    assert labels.mfa.device_prompt == "Select second factor device"
+    assert labels.mfa.device_ok_button == "OK"
     assert labels.existing_session.title == "Existing session detected"
     assert labels.login_failed.title == "Login failed"
     assert labels.login_error.title == "Login Error"

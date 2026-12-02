@@ -406,6 +406,9 @@ call each other.
     and the `mfa_exit_interval` watchdog raise. A retry (too-many-attempts cooldown, late 2FA close)
     only resubmits credentials, the original wait continues, and `run()` cancels a pending retry
     when it ends.
+  - When the 2FA window lists devices (the `mfa.device_prompt` label), Login selects the
+    `second_factor_device` entry and clicks `mfa.device_ok_button`. Every failure is logged and the
+    window is left to the user; `read_only_login` on TWS wins over the selection.
   - Domains do not call each other; L6 wires them together. L6 builds the registry
     (`build_default_registry`) and runs the settings sequence (`apply_declarative_settings`), one
     call per domain. A step that belongs to another domain (the diagnostic settings sweep) is

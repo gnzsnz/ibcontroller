@@ -530,3 +530,16 @@ def test_invalid_program_is_a_config_error_naming_the_field(monkeypatch, tmp_pat
     monkeypatch.setenv("IBC_PROGRAM", "ibgateway")
     with pytest.raises(ConfigError, match="program"):
         load_config(config_dir=tmp_path, log_dir=tmp_path)
+
+
+def test_second_factor_device_default_env_and_toml(monkeypatch, tmp_path):
+    _set_credentials(monkeypatch)
+    config = load_config(config_dir=tmp_path, log_dir=tmp_path)
+    assert config.second_factor_device is None
+    monkeypatch.setenv("IBC_SECOND_FACTOR_DEVICE", "IB Key")
+    config = load_config(config_dir=tmp_path, log_dir=tmp_path)
+    assert config.second_factor_device == "IB Key"
+    monkeypatch.delenv("IBC_SECOND_FACTOR_DEVICE")
+    toml_path = _write_ibc(tmp_path, 'second_factor_device = "IB Key"\n')
+    config = load_config(config_dir=tmp_path, log_dir=tmp_path, toml_path=toml_path)
+    assert config.second_factor_device == "IB Key"

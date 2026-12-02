@@ -138,6 +138,10 @@ class MfaLabels:
     frame in place (no window event), matched case-sensitively."""
     read_only_button: str
     """TWS only. Button on the 2FA frame that logs in without trading rights."""
+    device_prompt: str
+    """Text shown when the 2FA window asks to pick a device (substring match)."""
+    device_ok_button: str
+    """Button that confirms the selected device."""
 
 
 @attrs.define(frozen=True)

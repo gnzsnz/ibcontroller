@@ -47,6 +47,7 @@ These entries ship working as designed from IBC's source, without a check agains
 | `password_expiry_warning` | Dialog text from IBC's source; not triggerable on the available accounts. |
 | `auto_restart_confirmation` | Dialog text from IBC's source; the popup was not seen on a live run. |
 | `blind_trading` | Dialog text from IBC's source; needs a paper order that raises the warning. |
+| `second_factor_device` | Selects the device in the 2FA list window (IBC's `SecondFactorDevice`); needs an account with two or more 2FA devices to check on Gateway and TWS. |
 | `auto_logoff_time` | Not applied on a live run yet. Its mechanism is the same as `auto_restart_time`, which was. |
 
 ### Not in this release
@@ -66,7 +67,6 @@ below):
 | IBC key | Reason |
 | --- | --- |
 | `FIX`, `FIXLoginId`, `FIXPassword`, `TrustedTwsApiClientIPs` | FIX login is not supported. |
-| `SecondFactorDevice` | Needs a list-select agent command (#16). |
 | `AcceptBidAskLastSizeDisplayUpdateNotification` | Needs the dialog `toggle` step (#135). |
 | `SendMarketDataInLotsForUSstocks` | Partial: `false` works, `true` opens a modal that blocks (#132). |
 | `StoreSettingsOnServer`, `MinimizeMainWindow`, `ResetOrderIdsAtStart`, `ConfirmOrderIdReset`, `SaveTwsSettingsAt`, `IncludeStackTraceForExceptions` | Not implemented; low priority. |
@@ -83,7 +83,7 @@ variables only.
 | --- | --- | --- |
 | `IbLoginId`, `IbPassword` | `IBC_USERID`, `IBC_PASSWORD` (and `_FILE` variants) | Implemented; never from the config file. |
 | `FIXLoginId`, `FIXPassword`, `FIX` | none | Not implemented (no FIX support). |
-| `SecondFactorDevice` | none | Not implemented (#16). |
+| `SecondFactorDevice` | `second_factor_device` | Implemented, not verified live (see above). |
 | `ReloginAfterSecondFactorAuthenticationTimeout` | `relogin_after_mfa_timeout` | Implemented. |
 | `SecondFactorAuthenticationExitInterval` | `mfa_exit_interval` | Implemented. |
 | `SecondFactorAuthenticationTimeout` | `mfa_timeout` | Implemented. |

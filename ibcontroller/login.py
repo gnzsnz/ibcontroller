@@ -53,6 +53,11 @@ the splash/"Authenticating..." window's own `WINDOW_CLOSED` event instead,
 the one signal that's correct in both trading modes without needing to know
 which one it is. On live-mode TWS, `_poll_tws_2fa_frame` also watches the login
 frame for the 2FA heading (no window event announces it) to set `MFA_IN_PROGRESS`.
+
+When the 2FA window lists devices ("Select second factor device"), the
+`second_factor_device` entry is selected and OK clicked
+(`_select_second_factor_device`). An unset or unmatched value is logged and the
+choice is left to the user.
 """
 
 from __future__ import annotations
@@ -69,14 +74,15 @@ from ibcontroller.actions import (
     dump,
     menu_item_exists,
     read_text,
+    select_list,
     type_text,
     wait_for_window,
 )
-from ibcontroller.agent_client import ElementNotFoundError, WindowGoneError
+from ibcontroller.agent_client import Component, ElementNotFoundError, WindowGoneError
 from ibcontroller.config import Config, Program, TradingMode
 from ibcontroller.dispatch import Dispatcher
 from ibcontroller.errors import IBControllerError, TransientError
-from ibcontroller.labels import Labels, label_matches
+from ibcontroller.labels import Labels, label_matches, text_matches
 
 logger = logging.getLogger(__name__)
 
@@ -193,6 +199,7 @@ class LoginManager:
         self._retry_failed: asyncio.Future[None] | None = None  # set by run()
         self.main_window_id: str | None = None
         self._read_only_clicked = False  # the 2FA close is then expected, not timed
+        self._device_selection_done = False  # one device selection per login attempt
 
     def is_logged_in(self) -> bool:
         """Returns whether this cycle's login sequence completed (`state` is
@@ -319,6 +326,7 @@ class LoginManager:
         await self._fill_credentials()
         self.state = LoginState.LOGGING_IN
         self._login_start_time = time.monotonic()
+        self._device_selection_done = False
         await click(
             self._dispatcher,
             self._labels.login.login_buttons,
@@ -402,6 +410,10 @@ class LoginManager:
                 logger.info("IBController > second factor authentication in progress")
                 if self._config.read_only_login:
                     await self._enter_read_only()
+                else:
+                    await self._select_second_factor_device(
+                        self._login_frame_window_id, components
+                    )
 
     def _exit_interval_error(self) -> MfaTimeoutError:
         return MfaTimeoutError(
@@ -479,6 +491,7 @@ class LoginManager:
                     logger.info(
                         "IBController > second factor authentication in progress"
                     )
+                    await self._select_second_factor_device(window.window_id)
                     continue
 
                 if window.window_id is None:
@@ -544,6 +557,7 @@ class LoginManager:
                     logger.info(
                         "IBController > second factor authentication in progress"
                     )
+                    await self._select_second_factor_device(event.window.window_id)
                     # No cap: IB closes the dialog itself, and when decides the branch
                     await sub.wait(
                         "window_closed",
@@ -648,6 +662,79 @@ class LoginManager:
             return
         self._read_only_clicked = True
         logger.info("IBController > initiating read-only login")
+
+    async def _select_second_factor_device(
+        self, window_id: str | None, components: list[Component] | None = None
+    ) -> None:
+        """Picks `second_factor_device` in the 2FA window's device list and
+        clicks OK, when the window shows the device prompt. Every UI failure
+        is logged and the window is left to the user; `components` is a dump
+        of the window the caller already has."""
+        if self._device_selection_done or window_id is None:
+            return
+        if components is None:
+            try:
+                components = await dump(self._dispatcher, window_id=window_id)
+            except WindowGoneError:
+                return
+        prompt = self._labels.mfa.device_prompt
+        if not any(
+            text_matches(prompt, c.text or "")
+            or text_matches(prompt, c.accessible_name or "")
+            for c in components
+        ):
+            return
+        self._device_selection_done = True
+        device = (self._config.second_factor_device or "").strip()
+        if not device:
+            logger.error(
+                "IBController > second factor device selection is required: set "
+                "second_factor_device (IBC_SECOND_FACTOR_DEVICE); choose the device "
+                "in the window"
+            )
+            return
+        if await self._pick_device(window_id, device):
+            logger.info("IBController > second factor device selected: %s", device)
+
+    async def _pick_device(self, window_id: str, device: str) -> bool:
+        """Selects `device` in the window's list and clicks OK. Returns whether
+        both steps worked; each failure is logged here."""
+        try:
+            await select_list(self._dispatcher, device, window_id=window_id)
+        except ElementNotFoundError as exc:
+            if exc.items is not None:
+                logger.error(
+                    "IBController > second factor device %r not in the device "
+                    "list; available: %s",
+                    device,
+                    ", ".join(exc.items),
+                )
+            else:
+                logger.error(
+                    "IBController > could not select second factor device %r: "
+                    "no device list in the window",
+                    device,
+                )
+            return False
+        except WindowGoneError:
+            logger.warning(
+                "IBController > could not select second factor device %r: "
+                "window closed",
+                device,
+            )
+            return False
+        try:
+            await click(
+                self._dispatcher,
+                self._labels.mfa.device_ok_button,
+                window_id=window_id,
+            )
+        except (ElementNotFoundError, WindowGoneError) as exc:
+            logger.error(
+                "IBController > could not select second factor device: %s", exc
+            )
+            return False
+        return True
 
     async def _login_form_shown(self) -> bool:
         """Whether the login frame shows its username field. TWS can report a 2FA

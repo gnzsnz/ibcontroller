@@ -135,6 +135,12 @@
 # Default false
 # read_only_login = false
 
+# IBC: SecondFactorDevice -- name of the 2FA device to pick when the second factor window
+# lists several (the text of the list entry, e.g. "IB Key"; ignores case; env:
+# IBC_SECOND_FACTOR_DEVICE). Unset with the list showing: an error is logged and you
+# choose in the window.
+# second_factor_device = "IB Key"
+
 # IBC: ExistingSessionDetectedAction -- how ibcontroller itself reacts to Gateway's
 # "existing session detected", "Re-login is required" and "Trading Login Handoff" dialogs:
 # manual/primary/primaryoverride/secondary (table in docs/Configuration.md)
