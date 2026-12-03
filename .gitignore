@@ -16,3 +16,5 @@ ibcontroller/*.jar
 .env*
 .install4j/*
 .coverage
+
+graphify-out/
