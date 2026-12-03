@@ -16,7 +16,9 @@
   "mfa": {
     "title": "Second Factor Authentication",
     "tws_frame_label": "SECOND FACTOR AUTHENTICATION",
-    "read_only_button": "Enter Read Only"
+    "read_only_button": "Enter Read Only",
+    "device_prompt": "Select second factor device",
+    "device_ok_button": "OK"
   },
   "existing_session": {
     "title": "Existing session detected",

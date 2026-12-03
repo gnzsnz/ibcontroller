@@ -302,12 +302,13 @@ class DiagnosticScope(StrEnum):
 
 class DiagnosticWhen(StrEnum):
     """When `diagnostics.watch_for_diagnostics` dumps a window -- input from
-    IBC's `LogStructureWhen`, minus `activate` (no matching `WindowEvent`
-    kind exists today; only `window_opened`/`window_closed`). NEVER is the
-    default -- diagnostics ship inert until explicitly opted into."""
+    IBC's `LogStructureWhen`. ACTIVATE dumps on open and on each activation,
+    as IBC does. NEVER is the default -- diagnostics ship inert until
+    explicitly opted into."""
 
     OPEN = "open"
     OPENCLOSE = "openclose"
+    ACTIVATE = "activate"
     NEVER = "never"
 
 
@@ -350,6 +351,8 @@ class Config:
     trading_mode: TradingMode = TradingMode.PAPER
     # IBC: ReadOnlyLogin -- TWS only, clicks "Enter Read Only" on the 2FA frame.
     read_only_login: bool = False
+    # IBC: SecondFactorDevice -- list entry to pick when the 2FA window lists devices.
+    second_factor_device: str | None = None
     existing_session_action: ExistingSessionAction = ExistingSessionAction.MANUAL
 
     # jts.ini's TimeZone (IANA name, e.g. "Europe/Zurich") -- written by

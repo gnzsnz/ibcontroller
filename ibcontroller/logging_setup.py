@@ -45,7 +45,7 @@ import logging.handlers
 import queue
 from pathlib import Path
 
-_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+_FORMAT = "%(asctime)s %(levelname)s [%(instance)s] %(name)s: %(message)s"
 # No timestamp/level/name prefix -- for streams where each line already carries
 # its own content and must not be altered: trace files (NDJSON, one line = one
 # JSON object) and the launched process's own raw stdout passthrough (already
@@ -107,12 +107,13 @@ def _stop_listeners(key: str | None = None) -> None:
                 handler.close()
 
 
-def _queued_file_handler(
+def _queued_file_handler(  # noqa: PLR0913 -- one keyword per format/rotation knob
     path: Path,
     *,
     key: str,
     mode: str = "a",
     fmt: str = _FORMAT,
+    defaults: dict[str, str] | None = None,
     max_bytes: int = 0,
     backup_count: int = 0,
 ) -> logging.handlers.QueueHandler:
@@ -126,7 +127,8 @@ def _queued_file_handler(
     `_FlushRotatingFileHandler`, rotating at `max_bytes` and keeping
     `backup_count` old files; rollover runs on the listener thread, so it's
     single-threaded per stream and the queue absorbs its cost. `max_bytes=0`
-    (the default) keeps the old unbounded-file behaviour."""
+    (the default) keeps the old unbounded-file behaviour. `defaults` supplies
+    values for extra `fmt` fields (e.g. `instance`) that records do not carry."""
     handler: _FlushFileHandler | _FlushRotatingFileHandler
     if max_bytes > 0:
         handler = _FlushRotatingFileHandler(
@@ -138,7 +140,7 @@ def _queued_file_handler(
         )
     else:
         handler = _FlushFileHandler(path, mode=mode, encoding="utf-8")
-    handler.setFormatter(logging.Formatter(fmt))
+    handler.setFormatter(logging.Formatter(fmt, defaults=defaults))
     q = queue.Queue()
     listener = logging.handlers.QueueListener(q, handler)
     listener.start()
@@ -155,7 +157,7 @@ def stop_logging() -> None:
     _stop_listeners()
 
 
-def configure_logging(
+def configure_logging(  # noqa: PLR0913 -- one keyword per logging knob
     *,
     level: int = logging.INFO,
     log_dir: str | Path | None = None,
@@ -163,6 +165,7 @@ def configure_logging(
     sink: str = "std",
     max_bytes: int = 0,
     backup_count: int = 0,
+    instance: str = "",
 ) -> None:
     """Configures the `ibcontroller` logger hierarchy (every submodule's
     `logging.getLogger(__name__)` is a child of it, e.g. `ibcontroller.dispatch`)
@@ -191,8 +194,12 @@ def configure_logging(
     `max_bytes > 0` rotates the file at that size, keeping `backup_count` old
     ones; `max_bytes=0` (the default) is the old unbounded-file
     behaviour. Ignored when `sink="std"`.
+
+    `instance` fills the `[%(instance)s]` field of every console and file line, so
+    the output of several instances can be told apart; an empty value prints `[]`.
     """
     logger = logging.getLogger("ibcontroller")
+    defaults = {"instance": instance}
     _stop_listeners("app")
     logger.setLevel(level)
     logger.propagate = False
@@ -200,7 +207,7 @@ def configure_logging(
 
     if sink == "std":
         console = logging.StreamHandler()
-        console.setFormatter(logging.Formatter(_FORMAT))
+        console.setFormatter(logging.Formatter(_FORMAT, defaults=defaults))
         logger.addHandler(console)
     elif sink == "file":
         if log_dir is not None:
@@ -212,6 +219,7 @@ def configure_logging(
                     key="app",
                     mode="a",
                     fmt=_FORMAT,
+                    defaults=defaults,
                     max_bytes=max_bytes,
                     backup_count=backup_count,
                 )

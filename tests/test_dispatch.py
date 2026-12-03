@@ -708,3 +708,128 @@ async def test_subscription_wait_propagates_a_predicate_error(
             with pytest.raises(KeyError, match="predicate bug"):
                 await sub.wait("window_opened", bad, timeout=2)
         await dispatcher.stop()
+
+
+def _observation(seq, kind, window_id, visible):
+    return {
+        "type": "event",
+        "seq": seq,
+        "kind": kind,
+        "window": {
+            "class": "c",
+            "title": "T",
+            "window_id": window_id,
+            "visible": visible,
+        },
+    }
+
+
+async def test_activation_event_is_traced_and_not_emitted(
+    sock_path, event_sock_path, tmp_path
+):
+    """Activation events reach the events trace but no subscriber."""
+    trace_dir = tmp_path / "trace"
+    configure_trace(instance="paper", enabled=True, trace_dir=trace_dir)
+    scripted = [
+        _opened(1, "w1"),
+        _observation(2, "window_activated", "w1", True),
+        _observation(3, "window_deactivated", "w1", False),
+    ]
+    received = []
+    async with (
+        FakeCommandServer(sock_path, lambda _req: {"ok": True}),
+        FakeEventServer(event_sock_path, scripted),
+    ):
+        dispatcher = Dispatcher(
+            AgentCommandConnection(sock_path),
+            AgentEventConnection(event_sock_path),
+            instance="paper",
+        )
+        dispatcher._window_events.connect(received.append)
+        await dispatcher.start()
+        await asyncio.wait([dispatcher.tasks[0]], timeout=2)
+        await dispatcher.stop()
+    stop_logging()
+
+    lines = [
+        json.loads(line)
+        for line in (trace_dir / "events-paper.jsonl").read_text().splitlines()
+    ]
+    assert [line["kind"] for line in lines] == [
+        "window_opened",
+        "window_activated",
+        "window_deactivated",
+    ]
+    assert lines[1]["window"]["visible"] is True
+    assert [e.kind for e in received] == ["window_opened"]
+
+
+async def test_activation_event_keeps_window_registered(sock_path, event_sock_path):
+    scripted = [
+        {"type": "snapshot", "windows": []},
+        _opened(1, "w1"),
+        _observation(2, "window_deactivated", "w1", False),
+    ]
+    windows = await _registry_after(sock_path, event_sock_path, scripted)
+    assert list(windows) == ["w1"]
+
+
+async def test_activation_debug_line_shows_visible(sock_path, event_sock_path, caplog):
+    scripted = [_observation(1, "window_activated", "w1", True)]
+    async with (
+        FakeCommandServer(sock_path, lambda _req: {"ok": True}),
+        FakeEventServer(event_sock_path, scripted),
+    ):
+        dispatcher, _cmd_conn = await _start(sock_path, event_sock_path)
+        with caplog.at_level(logging.DEBUG, logger="ibcontroller.dispatch"):
+            await asyncio.sleep(0.05)
+        await dispatcher.stop()
+    assert any(
+        "event: window_activated" in m and "visible=True" in m for m in caplog.messages
+    )
+
+
+async def test_observation_subscription_receives_activation(sock_path, event_sock_path):
+    """Only an observations subscription sees activation events, in wire order."""
+    scripted = [
+        _opened(1, "w1"),
+        _observation(2, "window_activated", "w1", True),
+        _observation(3, "window_deactivated", "w1", False),
+    ]
+    async with (
+        FakeCommandServer(sock_path, lambda _req: {"ok": True}),
+        FakeEventServer(event_sock_path, scripted),
+    ):
+        dispatcher = Dispatcher(
+            AgentCommandConnection(sock_path), AgentEventConnection(event_sock_path)
+        )
+        plain: list[str] = []
+        observed: list[str] = []
+        with (
+            dispatcher.subscribe() as plain_sub,
+            dispatcher.subscribe(observations=True) as obs_sub,
+        ):
+            await dispatcher.start()
+            await asyncio.wait([dispatcher.tasks[0]], timeout=2)
+            for sub, out in ((plain_sub, plain), (obs_sub, observed)):
+                while not sub._queue.empty():
+                    out.append(sub._queue.get_nowait().kind)
+        await dispatcher.stop()
+    assert plain == ["window_opened"]
+    assert observed == ["window_opened", "window_activated", "window_deactivated"]
+
+
+async def test_observation_subscription_is_disconnected_on_exit(
+    sock_path, event_sock_path
+):
+    async with (
+        FakeCommandServer(sock_path, lambda _req: {"ok": True}),
+        FakeEventServer(event_sock_path, []),
+    ):
+        dispatcher = Dispatcher(
+            AgentCommandConnection(sock_path), AgentEventConnection(event_sock_path)
+        )
+        with dispatcher.subscribe(observations=True):
+            assert len(dispatcher._observation_events) == 1
+        assert len(dispatcher._observation_events) == 0
+        assert len(dispatcher._window_events) == 0

@@ -33,7 +33,15 @@ class AgentClientError(TransientError):
 
 
 class ElementNotFoundError(AgentClientError):
-    """The target component could not be found (agent error code `not_found`)."""
+    """The target component could not be found (agent error code `not_found`).
+
+    `items` is set only for `select_list` when the list exists but has no such
+    entry: the entries shown, in list order. `None` otherwise.
+    """
+
+    def __init__(self, detail: str = "", items: list[str] | None = None) -> None:
+        super().__init__(detail)
+        self.items = items
 
 
 class CredentialRefusedError(AgentClientError):
@@ -121,11 +129,12 @@ class WindowInfo:
     """Identifies one window. `window_id` is the agent's opaque, per-window ID
     -- pass it back on any command that takes `window_id` to scope that
     command to this exact window instead of an agent-side search across every
-    open window."""
+    open window. `visible` is set only on activation and deactivation events."""
 
     class_: str
     title: str | None = None
     window_id: str | None = None
+    visible: bool | None = None
 
 
 converter.register_structure_hook(
@@ -150,8 +159,9 @@ class Snapshot:
 
 @attrs.define(frozen=True)
 class WindowEvent:
-    """One event from the event socket. `kind` is `window_opened` or
-    `window_closed`."""
+    """One event from the event socket. `kind` is `window_opened`,
+    `window_closed`, or the observation-only `window_activated` and
+    `window_deactivated` (these carry `window.visible`)."""
 
     seq: int
     kind: str
@@ -331,12 +341,24 @@ class SetText(_Ack):
 
 @attrs.define(frozen=True)
 class SetCheckbox(_Ack):
-    """Sets the checked state of the component identified by `target`.
-    `window_id`, if given, scopes the search to one window."""
+    """Sets the checked state of the component identified by `target` with
+    `setSelected()`, only when it differs. Never clicks, so no confirmation
+    modal opens. `window_id`, if given, scopes the search to one window."""
 
     cmd: ClassVar[str] = "set_checkbox"
     target: str
     checked: bool
+    window_id: str | None = None
+
+
+@attrs.define(frozen=True)
+class SelectList(_Ack):
+    """Selects the entry of a `JList` whose text equals `item` (whole text,
+    ignoring case and surrounding whitespace). `window_id`, if given, scopes
+    the search to one window; otherwise the first list found is used."""
+
+    cmd: ClassVar[str] = "select_list"
+    item: str
     window_id: str | None = None
 
 
@@ -535,6 +557,12 @@ class AgentCommandConnection:
         `error` code (`AgentError` if the code isn't recognised)."""
         code = response.get("error", "agent_error")
         detail = str(response.get("detail", ""))
+        if code == "not_found":
+            items = response.get("items")
+            raise ElementNotFoundError(
+                detail,
+                [str(x) for x in items] if isinstance(items, list) else None,
+            )
         raise _ERROR_CODES.get(code, AgentError)(detail)
 
     async def request[R](self, request: Request[R]) -> R:

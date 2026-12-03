@@ -223,7 +223,7 @@ allowing `None`. `Config`'s schema is closed — an unknown key in
 | `log_max_bytes` | `IBC_LOG_MAX_BYTES` | Rotate log/trace files at this size in bytes; `0` disables rotation. Only respected when `log_sink="file"` | `10485760` (10 MiB) |
 | `log_backup_count` | `IBC_LOG_BACKUP_COUNT` | Number of rotated backups to keep. Only respected when `log_sink="file"` | `5` |
 | `diagnostic_scope` | `IBC_DIAGNOSTIC_SCOPE` | `"known"`/`"unknown"`/`"all"` — which windows get a structure dump logged (see `docs/Configuration.md`'s "Diagnostics") | `"known"` |
-| `diagnostic_when` | `IBC_DIAGNOSTIC_WHEN` | `"open"`/`"openclose"`/`"never"` — when to log a structure dump | `"never"` |
+| `diagnostic_when` | `IBC_DIAGNOSTIC_WHEN` | `"open"`/`"openclose"`/`"activate"`/`"never"` — when to log a structure dump | `"never"` |
 | `diagnostic_settings_sweep` | `IBC_DIAGNOSTIC_SETTINGS_SWEEP` | Log a dump of each Global Configuration tree node in `labels.settings.sweep_paths` (see `docs/Configuration.md`'s "Diagnostics") | `false` |
 | (env only) | `IBC_APP_DIR`, `--app-dir` | Override file locations (config/log/run) for container mode; `--app-dir`/`init`/`run` set the env var for the invocation, same effect |
 
@@ -233,6 +233,7 @@ TWS/ibgateway settings
 | --- | --- | --- | --- |
 | `trading_mode` | `IBC_TRADING_MODE`, `--trading-mode` | `"live"` or `"paper"`; which account to authenticate as | `"paper"` |
 | `read_only_login` | `IBC_READ_ONLY_LOGIN` | TWS-only (Gateway warns and logs in normally); clicks "Enter Read Only" on the 2FA frame instead of waiting for the push, no effect without 2FA (paper) | `false` |
+| `second_factor_device` | `IBC_SECOND_FACTOR_DEVICE` | Name of the 2FA device to pick when the second factor window lists several (ignores case); unset with the list showing: error logged, you choose in the window | `None` |
 | `existing_session_action` | `IBC_EXISTING_SESSION_ACTION` | `manual`/`primary`/`primaryoverride`/`secondary` | `"manual"` |
 | `login_dialog_display_timeout` | `IBC_LOGIN_DIALOG_DISPLAY_TIMEOUT` | Seconds to wait for the login dialog | `60.0` |
 | `mfa_timeout` | `IBC_MFA_TIMEOUT` | IB's 2FA limit in seconds; a dialog closing at or after it counts as timed out | `180.0` |
@@ -338,7 +339,7 @@ The value is checked at startup, a wrong one stops the run with an error naming 
 | `read_only_api` | `true`/`false` | API/Settings "Read-Only API". |
 | `socket_port` | number or text | API/Settings "Socket port". IBKR defaults: 7496 TWS live, 7497 TWS paper, 4001 Gateway live, 4002 Gateway paper. On TWS, changing it opens a confirmation dialog after OK, see `socket_port_confirmation`. |
 | `master_api_client_id` | number or text | API/Settings "Master API client ID". |
-| `send_market_data_in_lots_us_stocks` | `true`/`false` | API/Settings, lots for US stocks. Do not set `true` yet: it opens a confirmation window that is not handled and blocks the settings step. |
+| `send_market_data_in_lots_us_stocks` | `true`/`false` | API/Settings, lots for US stocks. |
 | `api_precautions_bypass_order_precautions` | `true`/`false` | API/Precautions: bypass the order precautions for API orders. |
 | `api_precautions_bypass_bond_warning` | `true`/`false` | API/Precautions: bypass the bond warning for API orders. |
 | `api_precautions_bypass_negative_yield_to_worst` | `true`/`false` | API/Precautions: bypass the negative yield to worst confirmation for API orders. |
@@ -347,7 +348,7 @@ The value is checked at startup, a wrong one stops the run with an error naming 
 | `api_precautions_bypass_price_based_volatility` | `true`/`false` | API/Precautions: bypass the price-based volatility risk warning for API orders. |
 | `api_precautions_bypass_redirect_order_warning` | `true`/`false` | API/Precautions: bypass the redirect order warning (stock orders) for API orders. |
 | `api_precautions_bypass_no_overfill_protection` | `true`/`false` | API/Precautions: bypass the no overfill protection precaution for API orders. |
-| `api_precautions_bypass_route_marketable_to_bbo` | `true`/`false` | API/Precautions: bypass the route marketable to BBO warning for API orders. Do not set `true` yet: it opens a confirmation window that is not handled and blocks the settings step. |
+| `api_precautions_bypass_route_marketable_to_bbo` | `true`/`false` | API/Precautions: bypass the route marketable to BBO warning for API orders. |
 
 ```toml
 [ibkr]
@@ -401,6 +402,13 @@ something you'd want interleaved into `docker logs` at `debug`), and the wire
 trace is deliberately verbose NDJSON meant to be tailed, not read as console
 scrollback.
 
+The first line ibcontroller prints is `IBController > Starting ibcontroller v<version>`,
+before the environment dump; the same text is also logged once as an INFO record, so a
+`log_sink=file` log records the version too. Every line of the app log (the file, or the
+console with `log_sink=std`) has the form
+`<time> <LEVEL> [<instance>] <logger>: <message>`, so the output of two instances can be
+told apart. The Gateway/TWS passthrough and the wire trace are raw and carry no tag.
+
 | File | Layer | Enabled by | Level |
 | --- | --- | --- | --- |
 | `ibcontroller-{instance}.log` | ibcontroller app control flow | `log_sink=file` (else console) | `log_level` (default `info`) |
@@ -452,7 +460,9 @@ or both.
   event message (IBC's always-on
   `logWindow` posture, mapped to our DEBUG level here) — e.g. `event: window_opened
   class=ibgateway.ax title='IBKR Gateway' seq=1`. Event content is window metadata
-  only, never field values.
+  only, never field values. `window_activated`/`window_deactivated` lines also appear
+(with `visible=`); they never reach recognisers or login, and only
+`diagnostic_when="activate"` uses them (to dump a window).
 - **`gateway-{instance}.log`** — same `log_sink=file`/`std` split as above; a plain
   drain of TWS/Gateway's own stdout/stderr, captured for the process's whole life
   either way. Used to diagnose issues *inside* Gateway itself (JWPRINT prints, JVM

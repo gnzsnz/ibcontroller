@@ -302,6 +302,18 @@ final class ComponentLookup {
         }
     }
 
+    /** A list lookup failed: either the window has no {@code JList} ({@code items} is
+     * {@code null}) or the list has no matching entry ({@code items} holds every entry's
+     * trimmed text, in list order, so the caller can report what was available). */
+    static final class ListNotFoundException extends RuntimeException {
+        final List<String> items;
+
+        ListNotFoundException(String message, List<String> items) {
+            super(message);
+            this.items = items;
+        }
+    }
+
     static final class CredentialRefusedException extends RuntimeException {
         CredentialRefusedException(String target) {
             super(target + " is a credential field");

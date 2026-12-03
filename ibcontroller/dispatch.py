@@ -72,6 +72,11 @@ def _safe_unstructure(value: object) -> object:
         return repr(value)
 
 
+# Event kinds that are traced and logged but never tracked or sent to
+# `_window_events`; only `subscribe(observations=True)` subscribers see them.
+_OBSERVATION_KINDS = frozenset({"window_activated", "window_deactivated"})
+
+
 def _describe_event(msg: AgentEventMessage) -> str:
     """Returns one human-readable line describing `msg`, for the DEBUG app
     log (`_event_reader`). The raw JSON of the same message still lives in
@@ -86,7 +91,10 @@ def _describe_event(msg: AgentEventMessage) -> str:
         win = msg.window
         title = f" title={win.title!r}" if win.title else ""
         wid = f" window_id={win.window_id}" if win.window_id else ""
-        return f"event: {msg.kind} class={win.class_}{title}{wid} seq={msg.seq}"
+        visible = f" visible={win.visible}" if win.visible is not None else ""
+        return (
+            f"event: {msg.kind} class={win.class_}{title}{wid}{visible} seq={msg.seq}"
+        )
     if isinstance(msg, Overflow):
         return f"event: overflow from_seq={msg.from_seq}"
     if isinstance(msg, Keepalive):
@@ -135,7 +143,9 @@ class Dispatcher:
 
     `_window_events` carries `WindowEvent` messages only -- `Hello` is a
     connection-lifecycle marker and `Keepalive` is a liveness signal, neither
-    is forwarded. `Snapshot` seeds `windows`. `Overflow` (events lost on the
+    is forwarded. Activation events (`window_activated`/`window_deactivated`)
+    go to `_observation_events` instead, which only `subscribe(observations=True)`
+    connects to. `Snapshot` seeds `windows`. `Overflow` (events lost on the
     agent's side) ends the event reader with `ProtocolError`. All still reach
     the trace file when tracing is enabled (see the module docstring) -- that
     stream mirrors raw traffic, unlike `_window_events`.
@@ -162,6 +172,7 @@ class Dispatcher:
             tuple[Request[Any], asyncio.Future[Any], int]
         ] = asyncio.Queue()
         self._window_events: eventkit.Event = eventkit.Event()
+        self._observation_events: eventkit.Event = eventkit.Event()
         self._windows: dict[str, WindowInfo] = {}
         self._tasks: list[asyncio.Task[None]] = []
         self._in_flight: asyncio.Future[Any] | None = None
@@ -201,20 +212,27 @@ class Dispatcher:
     def windows(self) -> Mapping[str, WindowInfo]:
         """Read-only live view of the open windows by `window_id`. Mirrors
         the agent's id registry: a `Snapshot` replaces it, `window_opened`
-        adds, `window_closed` removes; a window without an id is not tracked."""
+        adds, `window_closed` removes (activation events change nothing); a
+        window without an id is not tracked."""
         return MappingProxyType(self._windows)
 
     @contextlib.contextmanager
-    def subscribe(self) -> Iterator[Subscription]:
+    def subscribe(self, observations: bool = False) -> Iterator[Subscription]:
         """Connects a `Subscription` to `_window_events` immediately (no event
         emitted after entering is missed) and disconnects it on exit. Each
-        subscription gets every event, in wire order."""
+        subscription gets every event, in wire order. With `observations`, it
+        also receives the activation events, interleaved in wire order; only
+        the diagnostics watcher asks for them."""
         subscription = Subscription()
         self._window_events.connect(subscription._put)
+        if observations:
+            self._observation_events.connect(subscription._put)
         try:
             yield subscription
         finally:
             self._window_events.disconnect(subscription._put)
+            if observations:
+                self._observation_events.disconnect(subscription._put)
 
     @property
     def tasks(self) -> tuple[asyncio.Task[None], ...]:
@@ -275,7 +293,10 @@ class Dispatcher:
     async def _event_reader(self) -> None:
         """Reads events from `AgentEventConnection.messages()`, keeps
         `windows` current, emits each `WindowEvent` on `_window_events`, and
-        logs every message at DEBUG and to the trace file. Deliberately
+        logs every message at DEBUG and to the trace file. Observation kinds
+        (`window_activated`, `window_deactivated`) are logged, traced and
+        emitted on `_observation_events` only: they neither touch `windows`
+        nor reach `_window_events` subscribers. Deliberately
         doesn't catch anything -- a malformed line or an `Overflow` (events
         lost, so `windows` can no longer be trusted) raises `ProtocolError`;
         the task ending is the correct signal for whatever supervises this
@@ -292,6 +313,9 @@ class Dispatcher:
                     w.window_id: w for w in msg.windows if w.window_id is not None
                 }
             elif isinstance(msg, WindowEvent):
+                if msg.kind in _OBSERVATION_KINDS:
+                    self._observation_events.emit(msg)
+                    continue
                 self._track(msg)
                 self._window_events.emit(msg)
             elif isinstance(msg, Overflow):

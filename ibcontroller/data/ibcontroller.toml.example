@@ -120,8 +120,8 @@
 # declarative recogniser), "unknown", or "all" (env: IBC_DIAGNOSTIC_SCOPE)
 # Default "known"
 # diagnostic_scope = "known"
-# diagnostic_when: which events trigger a dump -- "open", "openclose", or "never"
-# (off) (env: IBC_DIAGNOSTIC_WHEN)
+# diagnostic_when: which events trigger a dump -- "open", "openclose", "activate", or
+# "never" (off) (env: IBC_DIAGNOSTIC_WHEN)
 # Default "never"
 # diagnostic_when = "open"
 # diagnostic_settings_sweep: while the Global Configuration dialog is open, log a dump
@@ -134,6 +134,12 @@
 # "Enter Read Only" on the 2FA frame instead of waiting for the push; no effect without 2FA.
 # Default false
 # read_only_login = false
+
+# IBC: SecondFactorDevice -- name of the 2FA device to pick when the second factor window
+# lists several (the text of the list entry, e.g. "IB Key"; ignores case; env:
+# IBC_SECOND_FACTOR_DEVICE). Unset with the list showing: an error is logged and you
+# choose in the window.
+# second_factor_device = "IB Key"
 
 # IBC: ExistingSessionDetectedAction -- how ibcontroller itself reacts to Gateway's
 # "existing session detected", "Re-login is required" and "Trading Login Handoff" dialogs:
@@ -225,19 +231,14 @@
 # master_api_client_id = 0
 
 # IBC: SendMarketDataInLotsForUSstocks. API/Settings, "Send market data in lots for US
-# stocks for dual-mode API clients": true or false. Do not set true yet: ticking the box
-# opens a confirmation window that ibcontroller does not handle, and the settings step
-# blocks on it. false is safe.
+# stocks for dual-mode API clients": true or false.
 # Default: not set
 # send_market_data_in_lots_us_stocks = false
 
 # API/Precautions, "Bypass ... for API orders": true bypasses the warning, false keeps
 # it. IBC: BypassOrderPrecautions, BypassBondWarning, BypassNegativeYieldToWorstConfirmation,
 # BypassCalledBondWarning, BypassSameActionPairTradeWarning, BypassPriceBasedVolatilityWarning,
-# BypassRedirectOrderWarning, BypassNoOverfillProtection, BypassRouteMarketableToBBOWarning.
-# Do not set api_precautions_bypass_route_marketable_to_bbo to true yet: it opens a
-# confirmation window that ibcontroller does not handle, and the settings step blocks on
-# it. false is safe.
+# BypassRedirectOrderWarning, BypassNoOverfillProtection.
 # Default: not set
 # api_precautions_bypass_order_precautions = true
 # api_precautions_bypass_bond_warning = true

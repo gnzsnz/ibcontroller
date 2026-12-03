@@ -100,7 +100,7 @@ agent/src/main/java/ibcontroller/agent/
   AgentMain.java         — entry point: both sockets, EventBridge installed before Gateway launches
   Protocol.java          — command accept loop, hand-rolled JSON codec, full command dispatch
   ComponentLookup.java   — read-only Swing tree walk, dump/get_text
-  WriteOps.java          — EDT-dispatched writes, set_text/set_checkbox/click
+  WriteOps.java          — EDT-dispatched writes, set_text/set_checkbox/select_list/click
   EventBridge.java       — AWTEventListener install + NDJSON event forwarding
   Security.java          — password redaction, the credential-field boundary
 agent/src/test/java/ibcontroller/agent/
@@ -234,7 +234,8 @@ dialog and lifecycle logic stays in Python. Every command in the protocol below 
 
 - **Owns:** everything inside the TWS/Gateway JVM: starting the entry point, the AWT window
   listener and window-ID registry, the command socket (request/response, one client at a time),
-  the event socket (`hello`, `snapshot`, `window_opened`/`window_closed`, `keepalive`, `overflow`),
+  the event socket (`hello`, `snapshot`, `window_opened`/`window_closed`,
+`window_activated`/`window_deactivated`, `keepalive`, `overflow`),
   running every UI read and write on the EDT, and credential redaction (`dump` redacts, `get_text`
   refuses).
 - **Provides:** the wire protocol to L3.
@@ -254,7 +255,8 @@ optional wherever it is listed and scopes the lookup to one window; a closed win
 | `dump`                | `window` (title filter), `window_id`             | `components`                     | wait                               |
 | `get_text`            | `target`, `window_id`                            | `value`                          | wait; refuses a password field     |
 | `set_text`            | `target`, `value`, `window_id`                   | none                             | wait                               |
-| `set_checkbox`        | `target`, `checked`, `window_id`                 | none                             | wait; clicks only if state differs |
+| `set_checkbox`        | `target`, `checked`, `window_id`                 | none                             | wait; `setSelected()` only if state differs, never clicks |
+| `select_list`         | `item`, `window_id`                              | none                             | wait; first JList, whole-label match; not_found carries items |
 | `click`               | `target`, `window_id`                            | none                             | click deferred; effect unconfirmed |
 | `navigate_menu`       | `path` (`File/Exit`), `window_id`                | `clicked`                        | click deferred; disabled item: `clicked` false |
 | `expand_tree`         | `path`, `window_id`                              | none                             | wait                               |
@@ -265,7 +267,7 @@ Errors on the command socket:
 
 | Code                       | L3 exception             | Meaning                                                                 |
 | -------------------------- | ------------------------ | ----------------------------------------------------------------------- |
-| `not_found`                | `ElementNotFoundError`   | No component or menu path matches the target.                           |
+| `not_found`                | `ElementNotFoundError`   | No component or menu path matches the target; for `select_list` an `items` list when the list exists but has no such entry. |
 | `refused_credential_field` | `CredentialRefusedError` | `get_text` on a password field.                                         |
 | `bad_request`              | `BadRequestError`        | Malformed JSON or a missing or wrongly typed field; the connection stays usable. |
 | `unknown_command`          | `UnknownCommandError`    | The `cmd` is not in the table above.                                    |
@@ -324,10 +326,11 @@ and records but never interprets: what a command or an event means is decided ab
 - **Owns:** one `Dispatcher` per instance: both L3 connections, command serialization (one FIFO
   worker, one command on the wire at a time), event fan-out, and the optional wire trace.
 - **Provides:** `send(request)`, `windows` (read-only registry of the open windows
-  by `window_id`), `subscribe()` (an eager, ordered, buffered stream of `WindowEvent`s with
+  by `window_id`), `subscribe(observations=False)` (an eager, ordered, buffered stream of `WindowEvent`s with
   `wait(kind, matches, timeout)`), `tasks` (for L6 to detect a lost connection: the
   event reader ends on an event connection loss, the command worker on a broken command
-  connection), `start`/`stop`.
+  connection), `start`/`stop`. Activation events (`window_activated`/`window_deactivated`) are
+  traced and logged, never tracked, and sent only to `subscribe(observations=True)` subscribers.
 - **Rules:** never interprets commands or events beyond routing them and keeping `windows`
   (idempotent updates keyed by `window_id`; a `snapshot` replaces it). An `overflow` event ends the
   event reader with `ProtocolError` (events were lost, so `windows` can't be trusted). `stop()` never raises and
@@ -365,7 +368,8 @@ directly; the actions are their only way to the UI.
 | Action                              | Agent side (L2)                                    | Returns when                                               |
 | ----------------------------------- | -------------------------------------------------- | ---------------------------------------------------------- |
 | `type_text`, `type_text_near_label` | `setText` on the EDT, awaited                      | value set                                                  |
-| `toggle`                            | `doClick()` on the EDT, awaited, only if state differs | state set                                              |
+| `toggle`                            | `setSelected()` on the EDT, awaited, only if state differs | state set                                          |
+| `select_list`                       | `setSelectedIndex` on the EDT, awaited             | entry selected                                             |
 | `click`, `dismiss`                  | lookup awaited, `doClick()` deferred               | agent accepted the command; the effect has not happened yet |
 | `navigate_menu`                     | as `click`; `clicked` is false for a disabled item | accepted; Python retries a disabled item and an unresolved path |
 | `expand_tree`                       | selection on the EDT, awaited                      | panel swapped                                              |
@@ -403,6 +407,9 @@ call each other.
     and the `mfa_exit_interval` watchdog raise. A retry (too-many-attempts cooldown, late 2FA close)
     only resubmits credentials, the original wait continues, and `run()` cancels a pending retry
     when it ends.
+  - When the 2FA window lists devices (the `mfa.device_prompt` label), Login selects the
+    `second_factor_device` entry and clicks `mfa.device_ok_button`. Every failure is logged and the
+    window is left to the user; `read_only_login` on TWS wins over the selection.
   - Domains do not call each other; L6 wires them together. L6 builds the registry
     (`build_default_registry`) and runs the settings sequence (`apply_declarative_settings`), one
     call per domain. A step that belongs to another domain (the diagnostic settings sweep) is
@@ -417,7 +424,8 @@ call each other.
     a dialog that carries a login outcome or announces an exit. L6 receives the catalog from
     `main.run_async`, loaded once at startup.
 - **Known deviations:**
-  - `recognisers.py` and `diagnostics.py` iterate `Dispatcher.subscribe()` directly instead of going
+  - `recognisers.py` and `diagnostics.py` iterate `Dispatcher.subscribe()` directly (`diagnostics.py`
+    also with `observations=True` for `activate`) instead of going
     through L5-1.
   - Scheduled shutdown timing lives in L6 (`schedule.py` maths, `control_loop.py` trigger); the
     shutdown itself is Management's `clean_shutdown`.

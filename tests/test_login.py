@@ -2033,3 +2033,290 @@ async def test_gateway_main_window_title_ignores_case(sock_path, event_sock_path
         sock_path, event_sock_path, responder, snapshot=snapshot
     )
     assert manager.main_window_id == "w2"
+
+
+_DEVICE_COMPONENTS = [
+    {"class": "javax.swing.JTextArea", "text": "Select second factor device"},
+    {"class": "javax.swing.JList"},
+]
+
+
+def _device_responder(
+    calls: list[dict],
+    components=None,
+    select_error: dict | None = None,
+    ok_missing: bool = False,
+):
+    components = _DEVICE_COMPONENTS if components is None else components
+
+    def responder(request):
+        calls.append(request)
+        cmd = request.get("cmd")
+        if cmd == "dump":
+            return {"ok": True, "components": components}
+        if cmd == "select_list" and select_error is not None:
+            return {"ok": False, "error": "not_found", "detail": "x", **select_error}
+        if cmd == "click" and ok_missing and request.get("target") == "OK":
+            return {"ok": False, "error": "not_found", "detail": "no OK"}
+        if cmd == "menu_item_exists":
+            return {"ok": True, "exists": True, "enabled": True}
+        return {"ok": True}
+
+    return responder
+
+
+async def _gateway_device_run(sock_path, event_sock_path, responder, **config):
+    async with (
+        FakeCommandServer(sock_path, responder),
+        FakeEventServer(event_sock_path, []),
+    ):
+        dispatcher = await _start(sock_path, event_sock_path)
+        manager = LoginManager(
+            _config(**config), LABELS, dispatcher, restart_expected=False
+        )
+        try:
+            task = asyncio.ensure_future(manager.run(login_timeout=5.0))
+            await _feed(
+                dispatcher,
+                [
+                    _window_event(1, "window_opened", "ibgateway.ax", "IBKR Gateway"),
+                    _window_event(2, "window_opened", _MFA_CLASS, _MFA_TITLE, "w-mfa"),
+                    _window_event(3, "window_closed", _MFA_CLASS, _MFA_TITLE),
+                    _window_event(4, "window_opened", "ibgateway.aw", "IBKR Gateway"),
+                    _window_event(
+                        5, "window_closed", _SPLASH_CLASS, "Starting application..."
+                    ),
+                ],
+            )
+            await asyncio.wait_for(task, timeout=5.0)
+        finally:
+            await dispatcher.stop()
+    return manager
+
+
+def _ok_clicks(calls):
+    return [c for c in calls if c["cmd"] == "click" and c["target"] == "OK"]
+
+
+async def test_gateway_selects_second_factor_device_and_clicks_ok(
+    sock_path, event_sock_path, caplog
+):
+    caplog.set_level(logging.INFO)
+    calls: list[dict] = []
+    manager = await _gateway_device_run(
+        sock_path,
+        event_sock_path,
+        _device_responder(calls),
+        second_factor_device=" IB Key ",
+    )
+    selects = [c for c in calls if c["cmd"] == "select_list"]
+    assert [(c["item"], c["window_id"]) for c in selects] == [("IB Key", "w-mfa")]
+    assert [c["window_id"] for c in _ok_clicks(calls)] == ["w-mfa"]
+    assert calls.index(selects[0]) < calls.index(_ok_clicks(calls)[0])
+    assert "second factor device selected: IB Key" in caplog.text
+    assert manager.state is LoginState.LOGGED_IN
+
+
+@pytest.mark.parametrize("device", [None, "  "])
+async def test_gateway_unset_device_logs_error_and_selects_nothing(
+    sock_path, event_sock_path, caplog, device
+):
+    calls: list[dict] = []
+    manager = await _gateway_device_run(
+        sock_path,
+        event_sock_path,
+        _device_responder(calls),
+        second_factor_device=device,
+    )
+    assert not [c for c in calls if c["cmd"] == "select_list"]
+    assert not _ok_clicks(calls)
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert any("IBC_SECOND_FACTOR_DEVICE" in r.getMessage() for r in errors)
+    assert manager.state is LoginState.LOGGED_IN
+
+
+async def test_gateway_without_device_prompt_does_nothing(
+    sock_path, event_sock_path, caplog
+):
+    calls: list[dict] = []
+    await _gateway_device_run(
+        sock_path,
+        event_sock_path,
+        _device_responder(calls, components=[{"class": "javax.swing.JLabel"}]),
+        second_factor_device="IB Key",
+    )
+    assert not [c for c in calls if c["cmd"] == "select_list"]
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+async def test_device_not_found_logs_available_items_and_skips_ok(
+    sock_path, event_sock_path, caplog
+):
+    calls: list[dict] = []
+    manager = await _gateway_device_run(
+        sock_path,
+        event_sock_path,
+        _device_responder(calls, select_error={"items": ["Passkey", "IB Key"]}),
+        second_factor_device="Nope",
+    )
+    messages = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert any("'Nope'" in m and "Passkey, IB Key" in m for m in messages)
+    assert not _ok_clicks(calls)
+    assert manager.state is LoginState.LOGGED_IN
+
+
+async def test_device_list_missing_logs_error(sock_path, event_sock_path, caplog):
+    calls: list[dict] = []
+    await _gateway_device_run(
+        sock_path,
+        event_sock_path,
+        _device_responder(calls, select_error={}),
+        second_factor_device="IB Key",
+    )
+    messages = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert any("no device list" in m for m in messages)
+    assert not _ok_clicks(calls)
+
+
+async def test_device_ok_button_missing_logs_error(sock_path, event_sock_path, caplog):
+    calls: list[dict] = []
+    manager = await _gateway_device_run(
+        sock_path,
+        event_sock_path,
+        _device_responder(calls, ok_missing=True),
+        second_factor_device="IB Key",
+    )
+    assert any(r.levelno == logging.ERROR for r in caplog.records)
+    assert manager.state is LoginState.LOGGED_IN
+
+
+_TWS_DEVICE_FRAME = [
+    {"class": "javax.swing.JLabel", "accessible_name": "SECOND FACTOR AUTHENTICATION"},
+    *_DEVICE_COMPONENTS,
+]
+
+
+async def test_tws_poll_selects_device_on_second_factor_frame(
+    sock_path, event_sock_path, monkeypatch
+):
+    calls: list[dict] = []
+    monkeypatch.setattr("ibcontroller.login._TWS_2FA_POLL_SECONDS", 0.01)
+    async with (
+        FakeCommandServer(sock_path, _device_responder(calls, _TWS_DEVICE_FRAME)),
+        FakeEventServer(event_sock_path, []),
+    ):
+        dispatcher = await _start(sock_path, event_sock_path)
+        manager = LoginManager(
+            _config(
+                program=Program.TWS,
+                trading_mode=TradingMode.LIVE,
+                second_factor_device="IB Key",
+            ),
+            LABELS,
+            dispatcher,
+            restart_expected=False,
+        )
+        try:
+            task = asyncio.ensure_future(manager.run(login_timeout=5.0))
+            await _feed(
+                dispatcher,
+                [_window_event(1, "window_opened", _TWS_LOGIN_CLASS, _TWS_TITLE, "w1")],
+            )
+            await asyncio.sleep(0.2)
+            dispatcher._window_events.emit(
+                _window_event(2, "window_opened", _TWS_MAIN_CLASS, _TWS_TITLE, "w-main")
+            )
+            await asyncio.wait_for(task, timeout=2.0)
+        finally:
+            await dispatcher.stop()
+    selects = [c for c in calls if c["cmd"] == "select_list"]
+    assert [(c["item"], c["window_id"]) for c in selects] == [("IB Key", "w1")]
+    assert [c["window_id"] for c in _ok_clicks(calls)] == ["w1"]
+
+
+async def test_tws_poll_selects_device_when_list_follows_the_heading(
+    sock_path, event_sock_path, monkeypatch
+):
+    """The TWS login frame can show the remembered device's screen first and the
+    device list only later (after `Change security device`); the poll must still
+    select once the list appears, not only on the tick that saw the heading."""
+    calls: list[dict] = []
+    heading_only = [_TWS_DEVICE_FRAME[0]]
+    dumps = 0
+
+    def responder(request):
+        nonlocal dumps
+        if request.get("cmd") == "dump":
+            dumps += 1
+            calls.append(request)
+            frame = heading_only if dumps <= 3 else _TWS_DEVICE_FRAME
+            return {"ok": True, "components": frame}
+        return _device_responder(calls)(request)
+
+    monkeypatch.setattr("ibcontroller.login._TWS_2FA_POLL_SECONDS", 0.01)
+    async with (
+        FakeCommandServer(sock_path, responder),
+        FakeEventServer(event_sock_path, []),
+    ):
+        dispatcher = await _start(sock_path, event_sock_path)
+        manager = LoginManager(
+            _config(
+                program=Program.TWS,
+                trading_mode=TradingMode.LIVE,
+                second_factor_device="IB Key",
+            ),
+            LABELS,
+            dispatcher,
+            restart_expected=False,
+        )
+        try:
+            task = asyncio.ensure_future(manager.run(login_timeout=5.0))
+            await _feed(
+                dispatcher,
+                [_window_event(1, "window_opened", _TWS_LOGIN_CLASS, _TWS_TITLE, "w1")],
+            )
+            await asyncio.sleep(0.3)
+            dispatcher._window_events.emit(
+                _window_event(2, "window_opened", _TWS_MAIN_CLASS, _TWS_TITLE, "w-main")
+            )
+            await asyncio.wait_for(task, timeout=2.0)
+        finally:
+            await dispatcher.stop()
+    selects = [c for c in calls if c["cmd"] == "select_list"]
+    assert [(c["item"], c["window_id"]) for c in selects] == [("IB Key", "w1")]
+    assert [c["window_id"] for c in _ok_clicks(calls)] == ["w1"]
+
+
+async def test_tws_read_only_login_wins_over_device_selection(
+    sock_path, event_sock_path, monkeypatch
+):
+    calls: list[dict] = []
+    manager = await _read_only_run(
+        sock_path,
+        event_sock_path,
+        monkeypatch,
+        _device_responder(calls, _TWS_DEVICE_FRAME),
+        second_factor_device="IB Key",
+    )
+    assert [
+        c for c in calls if c["cmd"] == "click" and c["target"] == "Enter Read Only"
+    ]
+    assert not [c for c in calls if c["cmd"] == "select_list"]
+    assert manager.state is LoginState.LOGGED_IN
+
+
+async def test_device_selection_runs_again_after_relogin(sock_path, event_sock_path):
+    calls: list[dict] = []
+    async with (
+        FakeCommandServer(sock_path, _device_responder(calls)),
+        FakeEventServer(event_sock_path, []),
+    ):
+        dispatcher = await _start(sock_path, event_sock_path)
+        manager = LoginManager(_config(), LABELS, dispatcher, restart_expected=False)
+        manager._login_frame_window_id = "w1"
+        manager._device_selection_done = True
+        try:
+            await manager._fill_credentials_and_submit()
+        finally:
+            await dispatcher.stop()
+    assert manager._device_selection_done is False

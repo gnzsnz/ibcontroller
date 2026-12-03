@@ -18,6 +18,7 @@ from ibcontroller.agent_client import (
     BadRequestError,
     GetText,
     Hello,
+    SelectList,
     Snapshot,
     WindowGoneError,
     derive_event_socket_path,
@@ -119,6 +120,22 @@ async def test_get_text_with_unknown_window_id_is_window_gone(agent):
     async with AgentCommandConnection(agent) as conn:
         with pytest.raises(WindowGoneError):
             await conn.request(GetText("Username", window_id="nope"))
+        assert (await conn.ping()).version
+
+
+@requires_agent
+async def test_select_list_with_unknown_window_id_is_window_gone(agent):
+    async with AgentCommandConnection(agent) as conn:
+        with pytest.raises(WindowGoneError):
+            await conn.request(SelectList("a", window_id="nope"))
+        assert (await conn.ping()).version
+
+
+@requires_agent
+async def test_select_list_without_item_is_bad_request(agent):
+    async with AgentCommandConnection(agent) as conn:
+        response = await conn._request({"cmd": "select_list"}, 5.0)
+        assert response["error"] == "bad_request"
         assert (await conn.ping()).version
 
 

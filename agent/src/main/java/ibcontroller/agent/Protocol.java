@@ -46,6 +46,10 @@ final class Protocol {
                 Object error = response.get("error");
                 if (error == null) {
                     LOG.fine("cmd ok: " + summarize(line));
+                } else if ("not_found".equals(error)) {
+                    // Python decides whether a miss matters: a candidate list or a probe makes
+                    // misses normal.
+                    LOG.fine("cmd not_found: " + summarize(line));
                 } else {
                     LOG.warning("cmd error " + error + ": " + summarize(line));
                 }
@@ -141,6 +145,9 @@ final class Protocol {
         if ("set_checkbox".equals(cmd)) {
             return setCheckboxResponse(request);
         }
+        if ("select_list".equals(cmd)) {
+            return selectListResponse(request);
+        }
         if ("click".equals(cmd)) {
             return clickResponse(request);
         }
@@ -201,6 +208,32 @@ final class Protocol {
         } catch (RuntimeException e) {
             return errorResponse("agent_error", e.getMessage());
         }
+    }
+
+    private static Map<String, Object> selectListResponse(Map<String, Object> request) {
+        Object item = request.get("item");
+        if (!(item instanceof String itemText)) {
+            return errorResponse("bad_request", "item must be a string");
+        }
+        try {
+            WriteOps.selectList(itemText, windowId(request));
+            return okResponse();
+        } catch (ComponentLookup.WindowGoneException e) {
+            return errorResponse("window_gone", e.getMessage());
+        } catch (ComponentLookup.ListNotFoundException e) {
+            return notFoundResponse(e);
+        } catch (RuntimeException e) {
+            return errorResponse("agent_error", e.getMessage());
+        }
+    }
+
+    /** {@code not_found} plus, when the list exists, an {@code items} array of its entries. */
+    static Map<String, Object> notFoundResponse(ComponentLookup.ListNotFoundException e) {
+        Map<String, Object> response = errorResponse("not_found", e.getMessage());
+        if (e.items != null) {
+            response.put("items", e.items);
+        }
+        return response;
     }
 
     private static Map<String, Object> clickResponse(Map<String, Object> request) {

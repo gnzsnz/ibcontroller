@@ -15,6 +15,7 @@ from ibcontroller.actions import (
     expand_tree,
     navigate_menu,
     read_text,
+    select_list,
     toggle,
     type_text,
     type_text_near_label,
@@ -177,6 +178,26 @@ async def test_toggle_sends_set_checkbox(sock_path, event_sock_path):
             await dispatcher.stop()
 
 
+async def test_select_list_sends_select_list(sock_path, event_sock_path):
+    def responder(request):
+        assert request == {
+            "cmd": "select_list",
+            "item": "Phone 2",
+            "window_id": "w1",
+        }
+        return {"ok": True}
+
+    async with (
+        FakeCommandServer(sock_path, responder),
+        FakeEventServer(event_sock_path, []),
+    ):
+        dispatcher = await _start(sock_path, event_sock_path)
+        try:
+            await select_list(dispatcher, "Phone 2", window_id="w1")
+        finally:
+            await dispatcher.stop()
+
+
 async def test_dismiss_clicks_the_labels_it_is_given(sock_path, event_sock_path):
     attempts = []
 
@@ -247,6 +268,7 @@ def test_actions_table_contains_the_real_vocabulary_only():
         "type_text",
         "click",
         "toggle",
+        "select_list",
         "dismiss",
         "read_text",
         "navigate_menu",

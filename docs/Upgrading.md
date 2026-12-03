@@ -1,5 +1,17 @@
 # Upgrading
 
+## From v0.2.0 to v0.2.1
+
+No breaking changes.
+
+### New
+
+- `send_market_data_in_lots_us_stocks = true` and `api_precautions_bypass_route_marketable_to_bbo = true` no longer block the settings step.
+
+### Fixed
+
+- A normal login no longer logs `cmd error not_found: click target=Log In` at WARNING on Gateway and TWS in paper mode. The agent now logs a `not_found` response at `FINE`; the paper button reads `Paper Log In`, which the login clicks next.
+
 ## From v0.1.x to v0.2.0
 
 v0.2.0 is a breaking release. There is no compatibility layer and there are no aliases: a name that
@@ -39,6 +51,7 @@ These entries ship working as designed from IBC's source, without a check agains
 | `password_expiry_warning` | Dialog text from IBC's source; not triggerable on the available accounts. |
 | `auto_restart_confirmation` | Dialog text from IBC's source; the popup was not seen on a live run. |
 | `blind_trading` | Dialog text from IBC's source; needs a paper order that raises the warning. |
+| `second_factor_device` | Selects the device in the 2FA list window (IBC's `SecondFactorDevice`); needs an account with two or more 2FA devices to check on Gateway and TWS. |
 | `auto_logoff_time` | Not applied on a live run yet. Its mechanism is the same as `auto_restart_time`, which was. |
 
 ### Not in this release
@@ -58,7 +71,6 @@ below):
 | IBC key | Reason |
 | --- | --- |
 | `FIX`, `FIXLoginId`, `FIXPassword`, `TrustedTwsApiClientIPs` | FIX login is not supported. |
-| `SecondFactorDevice` | Needs a list-select agent command (#16). |
 | `AcceptBidAskLastSizeDisplayUpdateNotification` | Needs the dialog `toggle` step (#135). |
 | `SendMarketDataInLotsForUSstocks` | Partial: `false` works, `true` opens a modal that blocks (#132). |
 | `StoreSettingsOnServer`, `MinimizeMainWindow`, `ResetOrderIdsAtStart`, `ConfirmOrderIdReset`, `SaveTwsSettingsAt`, `IncludeStackTraceForExceptions` | Not implemented; low priority. |
@@ -75,7 +87,7 @@ variables only.
 | --- | --- | --- |
 | `IbLoginId`, `IbPassword` | `IBC_USERID`, `IBC_PASSWORD` (and `_FILE` variants) | Implemented; never from the config file. |
 | `FIXLoginId`, `FIXPassword`, `FIX` | none | Not implemented (no FIX support). |
-| `SecondFactorDevice` | none | Not implemented (#16). |
+| `SecondFactorDevice` | `second_factor_device` | Implemented, not verified live (see above). |
 | `ReloginAfterSecondFactorAuthenticationTimeout` | `relogin_after_mfa_timeout` | Implemented. |
 | `SecondFactorAuthenticationExitInterval` | `mfa_exit_interval` | Implemented. |
 | `SecondFactorAuthenticationTimeout` | `mfa_timeout` | Implemented. |
@@ -94,7 +106,7 @@ variables only.
 | `BypassOrderPrecautions`, `BypassBondWarning`, `BypassNegativeYieldToWorstConfirmation`, `BypassCalledBondWarning`, `BypassSameActionPairTradeWarning`, `BypassPriceBasedVolatilityRiskWarning`, `BypassRedirectOrderWarning`, `BypassNoOverfillProtectionPrecaution` | `api_precautions_bypass_order_precautions`, `_bond_warning`, `_negative_yield_to_worst`, `_called_bond_warning`, `_same_action_pair_trade`, `_price_based_volatility`, `_redirect_order_warning`, `_no_overfill_protection` | Implemented. |
 | `BypassUSStocksMarketDataInSharesWarning` | none | Not planned: the control is not on the current panel. |
 | `AcceptBidAskLastSizeDisplayUpdateNotification` | none | Not implemented (#135). |
-| `SendMarketDataInLotsForUSstocks` | `send_market_data_in_lots_us_stocks` | Partial: `false` works, `true` blocks on a modal (#132). |
+| `SendMarketDataInLotsForUSstocks` | `send_market_data_in_lots_us_stocks` | Implemented. |
 | `TrustedTwsApiClientIPs` | none | Not implemented (FIX only). |
 | `ResetOrderIdsAtStart`, `ConfirmOrderIdReset` | none | Not implemented. |
 | `AutoLogoffTime` | `auto_logoff_time` | Implemented; unverified live. |
@@ -109,7 +121,7 @@ variables only.
 | `DismissNSEComplianceNotice` | none | Not implemented (#126). |
 | `CommandServerPort`, `ControlFrom`, `BindAddress` | none | Not implemented (command server). |
 | `LogStructureScope` | `diagnostic_scope` | Implemented. |
-| `LogStructureWhen` | `diagnostic_when` | Implemented (no `activate` value). |
+| `LogStructureWhen` | `diagnostic_when` | Implemented, including `activate`. |
 | `IncludeStackTraceForExceptions` | none | Not implemented as a setting. |
 
 `LogComponents`, `CommandPrompt` and `SuppressInfoMessages` are left out: they are deprecated in IBC

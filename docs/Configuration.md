@@ -91,7 +91,7 @@ Settings that drive the behaviour of `ibcontroller` itself.
 | `log_sink` | `IBC_LOG_SINK` | `"std"` (console only) or `"file"` (only `ibcontroller-{instance}.log`/`gateway-{instance}.log`, under `log_dir`) -- exclusive, not both. Also covers Gateway/TWS's own console output, not just ibcontroller's own log. Doesn't affect the wire trace above, which stays file-only regardless | `"std"` |
 | `java_heap_size` | `IBC_JAVA_HEAP_SIZE` | JVM heap for TWS/Gateway at launch, e.g. `"1024m"`/`"4g"`. Overrides the `-Xmx` line in the installed `.vmoptions` file; bare size, no `-Xmx` prefix | `None` (unchanged) |
 | `diagnostic_scope` | `IBC_DIAGNOSTIC_SCOPE` | Which windows get a structure dump logged: `"known"` (recognised by a built-in/declarative recogniser), `"unknown"`, or `"all"` -- see "Diagnostics" below | `"known"` |
-| `diagnostic_when` | `IBC_DIAGNOSTIC_WHEN` | When to log a structure dump: `"open"`, `"openclose"`, or `"never"` (off) -- see "Diagnostics" below | `"never"` |
+| `diagnostic_when` | `IBC_DIAGNOSTIC_WHEN` | When to log a structure dump: `"open"`, `"openclose"`, `"activate"`, or `"never"` (off) -- see "Diagnostics" below | `"never"` |
 | `diagnostic_settings_sweep` | `IBC_DIAGNOSTIC_SETTINGS_SWEEP` | Log a dump of every Global Configuration tree node in `labels.settings.sweep_paths` -- see "Diagnostics" below | `false` |
 
 ## TWS/ibgateway specific settings
@@ -102,8 +102,13 @@ Settings related to TWS/ibgateway.
 | --- | --- | --- | --- |
 | `trading_mode` | `IBC_TRADING_MODE` | `"live"` or `"paper"`; which account to authenticate as | `"paper"` |
 | `read_only_login` | `IBC_READ_ONLY_LOGIN` | TWS only (Gateway logs a warning and logs in normally). Clicks "Enter Read Only" on the 2FA frame instead of waiting for the push; no effect without 2FA (paper) | `false` |
+| `second_factor_device` | `IBC_SECOND_FACTOR_DEVICE` | Name of the 2FA device to pick when the second factor window lists several (ignores case) -- see below | `None` |
 | `existing_session_action` | `IBC_EXISTING_SESSION_ACTION` | What to do when an existing session is detected -- see below | `"manual"` |
 | `time_zone` | `IBC_TIME_ZONE` | IANA zone name, e.g. `"Europe/Zurich"`, written to `jts.ini`'s `TimeZone` -- see below | auto-detected |
+
+### Second factor device
+
+When the second factor window shows "Select second factor device", the list entry equal to `second_factor_device` (ignoring case) is selected and `OK` is clicked. With the field unset, an error is logged and the window is left to you.
 
 ### Existing Session Detected Action
 
@@ -233,7 +238,11 @@ a built-in replacement for poking the agent socket directly with
 `socat`/`nc`. `diagnostic_scope` picks which windows qualify:
 `"known"` (recognised by a built-in or declarative recogniser),
 `"unknown"` (not recognised by any), or `"all"`. `diagnostic_when` picks
-which events trigger a dump: `"open"`, `"openclose"`, or `"never"`.
+which events trigger a dump: `"open"`, `"openclose"`, `"activate"`, or `"never"`.
+`"activate"` dumps a window when it opens and each time it is activated (IBC
+`LogStructureWhen=activate`), so a new window is dumped twice. Every focus change
+between windows dumps, so use it for a short reproduction only. Dumps run on the
+agent's UI thread.
 Dumps land in `ibcontroller-{instance}.log` at `INFO` level.
 
 `diagnostic_settings_sweep` (default `false`) is independent of those two:
@@ -244,6 +253,27 @@ A node the running TWS/Gateway build lacks is logged as `not found`. The tree
 cannot be enumerated, so extend `sweep_paths` to probe more nodes. Use it to
 learn a panel's layout before writing a declarative entry, and after a
 TWS/Gateway upgrade.
+
+### Reporting an unhandled dialog
+
+Use this when a dialog appears that ibcontroller does not handle: it stays on
+screen, and the log may have an `unhandled window` line for it.
+
+1. Set `trace_enabled` (`IBC_TRACE_ENABLED=true`), `diagnostic_when="open"`
+   (`IBC_DIAGNOSTIC_WHEN=open`) and `diagnostic_scope="unknown"`
+   (`IBC_DIAGNOSTIC_SCOPE=unknown`). Also set `log_level="debug"`
+   (`IBC_LOG_LEVEL=debug`) if the window may be hidden and shown again, so the
+   activation lines are logged.
+2. Reproduce the problem, then attach `ibcontroller-{instance}.log`,
+   `events-{instance}.jsonl`, `cmd-{instance}.jsonl` and
+   `ibcontroller-java-agent-{instance}.log`. With `log_sink = "std"` the app log
+   is the console output.
+3. `window_activated` and `window_deactivated` lines in
+   `events-{instance}.jsonl` show a window hidden and then shown again. They are
+   traced and logged and never reach recognisers or login; only
+   `diagnostic_when="activate"` uses them, to dump the window.
+4. Credentials are not written to these files (`dump` redacts them), but skim
+   them before posting.
 
 ## Declarative configuration
 
@@ -266,7 +296,7 @@ value is left as it is in Gateway/TWS (leave-unchanged, as IBC's empty value).
 | `read_only_api` | `true`/`false` | API/Settings "Read-Only API". |
 | `socket_port` | number or text | API/Settings "Socket port". IBKR defaults: 7496 TWS live, 7497 TWS paper, 4001 Gateway live, 4002 Gateway paper. On TWS, changing it opens a confirmation dialog after OK, see `socket_port_confirmation`. |
 | `master_api_client_id` | number or text | API/Settings "Master API client ID". |
-| `send_market_data_in_lots_us_stocks` | `true`/`false` | API/Settings, lots for US stocks. Do not set `true` yet: it opens a confirmation window that is not handled and blocks the settings step. |
+| `send_market_data_in_lots_us_stocks` | `true`/`false` | API/Settings, lots for US stocks. |
 | `api_precautions_bypass_order_precautions` | `true`/`false` | API/Precautions: bypass the order precautions for API orders. |
 | `api_precautions_bypass_bond_warning` | `true`/`false` | API/Precautions: bypass the bond warning for API orders. |
 | `api_precautions_bypass_negative_yield_to_worst` | `true`/`false` | API/Precautions: bypass the negative yield to worst confirmation for API orders. |
@@ -275,7 +305,7 @@ value is left as it is in Gateway/TWS (leave-unchanged, as IBC's empty value).
 | `api_precautions_bypass_price_based_volatility` | `true`/`false` | API/Precautions: bypass the price-based volatility risk warning for API orders. |
 | `api_precautions_bypass_redirect_order_warning` | `true`/`false` | API/Precautions: bypass the redirect order warning (stock orders) for API orders. |
 | `api_precautions_bypass_no_overfill_protection` | `true`/`false` | API/Precautions: bypass the no overfill protection precaution for API orders. |
-| `api_precautions_bypass_route_marketable_to_bbo` | `true`/`false` | API/Precautions: bypass the route marketable to BBO warning for API orders. Do not set `true` yet: it opens a confirmation window that is not handled and blocks the settings step. |
+| `api_precautions_bypass_route_marketable_to_bbo` | `true`/`false` | API/Precautions: bypass the route marketable to BBO warning for API orders. |
 
 - Values are checked at startup; a wrong one stops the run (exit 78) with an error naming
   the setting. A `toggle` takes a boolean (in the environment `true`, `false`, `yes`, `no`
