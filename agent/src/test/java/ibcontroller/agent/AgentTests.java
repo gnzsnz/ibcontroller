@@ -39,6 +39,7 @@ public final class AgentTests {
         run("parser rejects deeper nesting", AgentTests::parserRejectsDeep);
         run("accept loop survives errors", AgentTests::acceptLoopSurvives);
         run("deferred click failure is logged", AgentTests::deferredClickLogged);
+        run("not_found response is not a warning", AgentTests::notFoundNotWarned);
         run("get_text with a stale window_id is window_gone", AgentTests::getTextStaleWindow);
         run("get_text without a target is bad_request", AgentTests::getTextBadRequest);
         run("activation events do not overflow", AgentTests::activationEventsDoNotOverflow);
@@ -169,6 +170,64 @@ public final class AgentTests {
                         && records.get(0).getLevel() == Level.WARNING
                         && records.get(0).getMessage().contains("OK"),
                 "expected one WARNING naming the target, got " + records.size());
+    }
+
+    private static List<LogRecord> serveOne(String request) throws Exception {
+        Logger logger = Logger.getLogger(Protocol.class.getName());
+        List<LogRecord> records = new ArrayList<>();
+        Handler capture =
+                new Handler() {
+                    @Override
+                    public void publish(LogRecord record) {
+                        records.add(record);
+                    }
+
+                    @Override
+                    public void flush() {}
+
+                    @Override
+                    public void close() {}
+                };
+        logger.addHandler(capture);
+        try (ServerSocketChannel server = ServerSocketChannel.open()) {
+            server.bind(new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0));
+            try (SocketChannel client = SocketChannel.open(server.getLocalAddress())) {
+                SocketChannel accepted = server.accept();
+                Thread handler = new Thread(() -> Protocol.handleCommandClient(accepted));
+                handler.start();
+                java.io.Writer w =
+                        java.nio.channels.Channels.newWriter(
+                                client, java.nio.charset.StandardCharsets.UTF_8);
+                w.write(request + "\n");
+                w.flush();
+                BufferedReader r =
+                        new BufferedReader(
+                                java.nio.channels.Channels.newReader(
+                                        client, java.nio.charset.StandardCharsets.UTF_8));
+                r.readLine();
+                client.close();
+                handler.join(5000);
+            }
+        } finally {
+            logger.removeHandler(capture);
+        }
+        return records;
+    }
+
+    private static void notFoundNotWarned() {
+        try {
+            List<LogRecord> notFound =
+                    serveOne("{\"cmd\":\"click\",\"target\":\"Log In\"}");
+            check(
+                    notFound.stream().noneMatch(r -> r.getLevel().intValue() >= Level.WARNING.intValue()),
+                    "not_found must not log at WARNING, got " + notFound.size() + " records");
+            List<LogRecord> bad = serveOne("{\"cmd\":\"get_text\"}");
+            check(
+                    bad.stream().anyMatch(r -> r.getLevel() == Level.WARNING),
+                    "bad_request must still log at WARNING");
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
     }
 
     /** Scripted server: accept 1 throws IOException, 2-3 return clients, 4 closes itself. */

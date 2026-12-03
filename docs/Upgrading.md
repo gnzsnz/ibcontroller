@@ -8,6 +8,10 @@ No breaking changes.
 
 - `send_market_data_in_lots_us_stocks = true` and `api_precautions_bypass_route_marketable_to_bbo = true` no longer block the settings step.
 
+### Fixed
+
+- A normal login no longer logs `cmd error not_found: click target=Log In` at WARNING on Gateway and TWS in paper mode. The agent now logs a `not_found` response at `FINE`; the paper button reads `Paper Log In`, which the login clicks next.
+
 ## From v0.1.x to v0.2.0
 
 v0.2.0 is a breaking release. There is no compatibility layer and there are no aliases: a name that

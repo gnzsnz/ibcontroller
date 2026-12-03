@@ -46,6 +46,10 @@ final class Protocol {
                 Object error = response.get("error");
                 if (error == null) {
                     LOG.fine("cmd ok: " + summarize(line));
+                } else if ("not_found".equals(error)) {
+                    // Python decides whether a miss matters: a candidate list or a probe makes
+                    // misses normal.
+                    LOG.fine("cmd not_found: " + summarize(line));
                 } else {
                     LOG.warning("cmd error " + error + ": " + summarize(line));
                 }
