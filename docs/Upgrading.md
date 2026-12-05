@@ -7,6 +7,11 @@ No breaking changes.
 ### New
 
 - `send_market_data_in_lots_us_stocks = true` and `api_precautions_bypass_route_marketable_to_bbo = true` no longer block the settings step.
+- `second_factor_device` (`IBC_SECOND_FACTOR_DEVICE`, IBC's `SecondFactorDevice`): when the 2FA window lists devices, login selects this one and clicks `OK`. Unset, it logs an error and leaves the window to you. See [Configuration](Configuration.md#second-factor-device).
+- `diagnostic_when = "activate"` (IBC's `LogStructureWhen=activate`): dump a window when it opens or is activated.
+- Window activation and deactivation events appear in the trace and, at `DEBUG`, in the log. They are observation only. [Configuration](Configuration.md#reporting-an-unhandled-dialog) describes how to report an unhandled dialog.
+- The first line on stdout is `IBController > Starting ibcontroller v<version>`, also logged at `INFO`. Every log line carries the instance: `%(asctime)s %(levelname)s [%(instance)s] %(name)s: %(message)s`. See the README [Logging](../README.md#logging) section.
+- The Java agent has a `select_list` command, and `set_checkbox` sets the state without a click, so no confirmation modal opens.
 
 ### Fixed
 
@@ -51,7 +56,6 @@ These entries ship working as designed from IBC's source, without a check agains
 | `password_expiry_warning` | Dialog text from IBC's source; not triggerable on the available accounts. |
 | `auto_restart_confirmation` | Dialog text from IBC's source; the popup was not seen on a live run. |
 | `blind_trading` | Dialog text from IBC's source; needs a paper order that raises the warning. |
-| `second_factor_device` | Selects the device in the 2FA list window (IBC's `SecondFactorDevice`); needs an account with two or more 2FA devices to check on Gateway and TWS. |
 | `auto_logoff_time` | Not applied on a live run yet. Its mechanism is the same as `auto_restart_time`, which was. |
 
 ### Not in this release
@@ -87,7 +91,7 @@ variables only.
 | --- | --- | --- |
 | `IbLoginId`, `IbPassword` | `IBC_USERID`, `IBC_PASSWORD` (and `_FILE` variants) | Implemented; never from the config file. |
 | `FIXLoginId`, `FIXPassword`, `FIX` | none | Not implemented (no FIX support). |
-| `SecondFactorDevice` | `second_factor_device` | Implemented, not verified live (see above). |
+| `SecondFactorDevice` | `second_factor_device` | Implemented. |
 | `ReloginAfterSecondFactorAuthenticationTimeout` | `relogin_after_mfa_timeout` | Implemented. |
 | `SecondFactorAuthenticationExitInterval` | `mfa_exit_interval` | Implemented. |
 | `SecondFactorAuthenticationTimeout` | `mfa_timeout` | Implemented. |
