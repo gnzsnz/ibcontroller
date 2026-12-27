@@ -357,7 +357,7 @@ directly; the actions are their only way to the UI.
   Edge waits (the next window to open after an action) hold a `Dispatcher.subscribe()` across the
   action. Nothing outside L4 touches the raw event stream except through `subscribe()`. Actions
   take a `window_id` wherever the agent supports one. Callers pass it whenever they hold one: the
-  unscoped lookups pick the first matching window, which may be the wrong one (#40, #76).
+  unscoped lookups pick the first matching window, which may be the wrong one.
   `navigate_menu` retries a disabled item for `timeout` and a path that does not resolve for only
   `not_found_timeout` (5s), so a wrong path fails fast.
   `load_labels` is strict: a wrong type or an empty candidate list raises `LabelsError`, a
