@@ -75,10 +75,10 @@ below):
 | IBC key | Reason |
 | --- | --- |
 | `FIX`, `FIXLoginId`, `FIXPassword`, `TrustedTwsApiClientIPs` | FIX login is not supported. |
-| `AcceptBidAskLastSizeDisplayUpdateNotification` | Needs the dialog `toggle` step (#135). |
-| `SendMarketDataInLotsForUSstocks` | Partial: `false` works, `true` opens a modal that blocks (#132). |
+| `AcceptBidAskLastSizeDisplayUpdateNotification` | Needs the dialog `toggle` step. |
+| `SendMarketDataInLotsForUSstocks` | Partial: `false` works, `true` opens a modal that blocks. |
 | `StoreSettingsOnServer`, `MinimizeMainWindow`, `ResetOrderIdsAtStart`, `ConfirmOrderIdReset`, `SaveTwsSettingsAt`, `IncludeStackTraceForExceptions` | Not implemented; low priority. |
-| `DismissNSEComplianceNotice` | Needs a `close` step (#126). |
+| `DismissNSEComplianceNotice` | Not planned. |
 | `CommandServerPort`, `ControlFrom`, `BindAddress` | Command server; not built. |
 
 ### Coming from IBC
@@ -109,7 +109,7 @@ variables only.
 | `ReadOnlyApi` | `read_only_api` | Implemented. |
 | `BypassOrderPrecautions`, `BypassBondWarning`, `BypassNegativeYieldToWorstConfirmation`, `BypassCalledBondWarning`, `BypassSameActionPairTradeWarning`, `BypassPriceBasedVolatilityRiskWarning`, `BypassRedirectOrderWarning`, `BypassNoOverfillProtectionPrecaution` | `api_precautions_bypass_order_precautions`, `_bond_warning`, `_negative_yield_to_worst`, `_called_bond_warning`, `_same_action_pair_trade`, `_price_based_volatility`, `_redirect_order_warning`, `_no_overfill_protection` | Implemented. |
 | `BypassUSStocksMarketDataInSharesWarning` | none | Not planned: the control is not on the current panel. |
-| `AcceptBidAskLastSizeDisplayUpdateNotification` | none | Not implemented (#135). |
+| `AcceptBidAskLastSizeDisplayUpdateNotification` | none | Not implemented. |
 | `SendMarketDataInLotsForUSstocks` | `send_market_data_in_lots_us_stocks` | Implemented. |
 | `TrustedTwsApiClientIPs` | none | Not implemented (FIX only). |
 | `ResetOrderIdsAtStart`, `ConfirmOrderIdReset` | none | Not implemented. |
@@ -122,7 +122,7 @@ variables only.
 | `SaveTwsSettingsAt` | none | Not implemented. |
 | `ConfirmCryptoCurrencyOrders` | `crypto_order_confirmation` | Implemented; unverified live. |
 | `DismissPasswordExpiryWarning` | `password_expiry_warning` | Implemented; unverified live. |
-| `DismissNSEComplianceNotice` | none | Not implemented (#126). |
+| `DismissNSEComplianceNotice` | none | Not planned: tick "Don't show it on startup" in the notice. |
 | `CommandServerPort`, `ControlFrom`, `BindAddress` | none | Not implemented (command server). |
 | `LogStructureScope` | `diagnostic_scope` | Implemented. |
 | `LogStructureWhen` | `diagnostic_when` | Implemented, including `activate`. |
