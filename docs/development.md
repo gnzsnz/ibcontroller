@@ -102,7 +102,7 @@ agent/src/main/java/ibcontroller/agent/
   ComponentLookup.java   — read-only Swing tree walk, dump/get_text
   WriteOps.java          — EDT-dispatched writes, set_text/set_checkbox/select_list/click
   EventBridge.java       — AWTEventListener install + NDJSON event forwarding
-  Security.java          — password redaction, the credential-field boundary
+  Security.java          — password and user name redaction, the credential-field boundary
 agent/src/test/java/ibcontroller/agent/
   AgentTests.java        — dependency-free unit tests (parser depth, accept loop, deferred click)
 ```
@@ -237,7 +237,9 @@ dialog and lifecycle logic stays in Python. Every command in the protocol below 
   the event socket (`hello`, `snapshot`, `window_opened`/`window_closed`,
 `window_activated`/`window_deactivated`, `keepalive`, `overflow`),
   running every UI read and write on the EDT, and credential redaction (`dump` redacts, `get_text`
-  refuses).
+  refuses). It covers password fields and, in a window that holds a password field, every other
+  `JTextField`, which is how the login user name is recognised. `credential_field` marks password
+  fields only. Window titles and labels are not redacted.
 - **Provides:** the wire protocol to L3.
 - **Rules:** the agent reports and executes; it makes no login, dialog or lifecycle decisions. Any
   protocol change updates L3 in the same change. The event stream is `hello`, `snapshot`, then only
@@ -253,7 +255,7 @@ optional wherever it is listed and scopes the lookup to one window; a closed win
 | --------------------- | ------------------------------------------------ | -------------------------------- | ---------------------------------- |
 | `ping`                | none                                             | `version`, `uptime_s`            | none                               |
 | `dump`                | `window` (title filter), `window_id`             | `components`                     | wait                               |
-| `get_text`            | `target`, `window_id`                            | `value`                          | wait; refuses a password field     |
+| `get_text`            | `target`, `window_id`                            | `value`                          | wait; refuses a password or user name field |
 | `set_text`            | `target`, `value`, `window_id`                   | none                             | wait                               |
 | `set_checkbox`        | `target`, `checked`, `window_id`                 | none                             | wait; `setSelected()` only if state differs, never clicks |
 | `select_list`         | `item`, `window_id`                              | none                             | wait; first JList, whole-label match; not_found carries items |
@@ -268,7 +270,7 @@ Errors on the command socket:
 | Code                       | L3 exception             | Meaning                                                                 |
 | -------------------------- | ------------------------ | ----------------------------------------------------------------------- |
 | `not_found`                | `ElementNotFoundError`   | No component or menu path matches the target; for `select_list` an `items` list when the list exists but has no such entry. |
-| `refused_credential_field` | `CredentialRefusedError` | `get_text` on a password field.                                         |
+| `refused_credential_field` | `CredentialRefusedError` | `get_text` on a password or user name field.                            |
 | `bad_request`              | `BadRequestError`        | Malformed JSON or a missing or wrongly typed field; the connection stays usable. |
 | `unknown_command`          | `UnknownCommandError`    | The `cmd` is not in the table above.                                    |
 | `agent_error`              | `AgentError`             | Any other failure inside the agent. L3 maps an unrecognised code here too. |

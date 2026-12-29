@@ -99,7 +99,7 @@ final class ComponentLookup {
     }
 
     // showing, visible and parent_class let a caller tell apart components that share a name.
-    private static Map<String, Object> describe(Component component, Component parent) {
+    static Map<String, Object> describe(Component component, Component parent) {
         Map<String, Object> entry = new LinkedHashMap<>();
         entry.put("class", component.getClass().getName());
         String name = component.getName();
@@ -125,6 +125,8 @@ final class ComponentLookup {
         if (rawText != null) {
             if (isCredential) {
                 entry.put("text", Security.redactedPlaceholder(rawText.length()));
+            } else if (Security.isUserNameField(component)) {
+                entry.put("text", Security.redactedUserNamePlaceholder(rawText.length()));
             } else if (rawText.length() > MAX_TEXT_LENGTH) {
                 entry.put("text", rawText.substring(0, MAX_TEXT_LENGTH));
                 entry.put("text_truncated", true);
@@ -150,7 +152,7 @@ final class ComponentLookup {
 
     /**
      * Looks up a component by accessible name and returns its text, refusing outright on
-     * credential fields (Security, sec 08) rather than redacting -- stricter than {@link
+     * password and user name fields (Security, sec 08) rather than redacting -- stricter than {@link
      * #dump}, which shows a length-only placeholder for diagnostics. Searches only {@code
      * scope}'s tree when given, every open window when {@code null}.
      *
@@ -164,17 +166,8 @@ final class ComponentLookup {
         runOnEdt(
                 () -> {
                     try {
-                        Component component = findByAccessibleName(target, scope);
-                        if (Security.isCredentialField(component)) {
-                            error[0] = new CredentialRefusedException(target);
-                            return;
-                        }
-                        if (!(component instanceof JTextComponent textComponent)) {
-                            error[0] = new ElementNotFoundException(target);
-                            return;
-                        }
-                        result[0] = textComponent.getText();
-                    } catch (ElementNotFoundException e) {
+                        result[0] = readText(findByAccessibleName(target, scope), target);
+                    } catch (ElementNotFoundException | CredentialRefusedException e) {
                         error[0] = e;
                     }
                 });
@@ -182,6 +175,17 @@ final class ComponentLookup {
             throw error[0];
         }
         return result[0];
+    }
+
+    /** Text of {@code component}; {@code target} only names it in the error. */
+    static String readText(Component component, String target) {
+        if (Security.isCredentialField(component) || Security.isUserNameField(component)) {
+            throw new CredentialRefusedException(target);
+        }
+        if (!(component instanceof JTextComponent textComponent)) {
+            throw new ElementNotFoundException(target);
+        }
+        return textComponent.getText();
     }
 
     static Component findByAccessibleName(String target) {

@@ -141,7 +141,7 @@ async def read_text(
     writing it, so an unchanged value is left alone and a change that raises a
     confirmation dialog can be anticipated. `window_id`, if given, scopes the
     read to one window. Raises `CredentialRefusedError` if `field` is a password
-    field."""
+    or user name field."""
     return await dispatcher.send(GetText(field, window_id))
 
 
