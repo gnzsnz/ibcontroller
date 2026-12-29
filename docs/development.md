@@ -151,7 +151,7 @@ Any contribution must follow this separation of concerns.
   `labels.py`; dialog and setting strings (message text, button names, control labels) in
   `catalog.toml`, or in the user's own `[[dialog]]` and `[[setting]]` entries.
 - Credentials stay `Secret` until L3 builds the request line. Nothing logs or traces a credential
-  value.
+  value. `logging_setup.py` also unwraps the user name, only to redact it from what it writes.
 
 ### Startup: configuration and composition (`config.py`, `main.py`)
 
@@ -239,7 +239,9 @@ dialog and lifecycle logic stays in Python. Every command in the protocol below 
   running every UI read and write on the EDT, and credential redaction (`dump` redacts, `get_text`
   refuses). It covers password fields and, in a window that holds a password field, every other
   `JTextField`, which is how the login user name is recognised. `credential_field` marks password
-  fields only. Window titles and labels are not redacted.
+  fields only. The agent does not redact window titles and labels, because recognisers match on
+  them: `logging_setup.py` replaces the configured user name when it writes the application log
+  and the wire trace.
 - **Provides:** the wire protocol to L3.
 - **Rules:** the agent reports and executes; it makes no login, dialog or lifecycle decisions. Any
   protocol change updates L3 in the same change. The event stream is `hello`, `snapshot`, then only
@@ -308,8 +310,8 @@ fan-out are L4's job.
   class-level `cmd` and `timeout`, `parse()` for the response), `request()` to send one, `ping()`
   for the launcher probe; an async iterator over event messages.
 - **Rules:** no scheduling, no fan-out, no imports from other `ibcontroller` modules. A request
-  serializes itself: `Request.wire()` is the only place a `Secret` is unwrapped, `trace()` redacts
-  it. A new command is a new `Request` class, never a method. The wire has no request IDs, so
+  serializes itself: `Request.wire()` is the only place a `Secret` is unwrapped to be sent, `trace()`
+  redacts it. A new command is a new `Request` class, never a method. The wire has no request IDs, so
   a command connection that fails mid-request (transport error, malformed line, cancellation) is
   marked broken and every later request raises `ProtocolError`; there is no reconnect. Each
   request's wire round trip is bounded (30 s, 60 s for `Dump`; constants, not config) and a timeout

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
 import logging.handlers
 import re
@@ -245,3 +246,53 @@ def test_two_instances_are_distinguishable(tmp_path):
     text_b = (tmp_path / "ibcontroller-b.log").read_text()
     assert "[a]" in text_a and "[b]" not in text_a
     assert "[b]" in text_b and "[a]" not in text_b
+
+
+def test_configure_logging_redacts_the_user_name_in_the_file(tmp_path):
+    """The UI repeats the user name in labels, so it arrives as plain text that
+    no `Secret` protects; exceptions can quote those labels too."""
+    configure_logging(
+        log_dir=tmp_path, filename="x.log", sink="file", user_name=Secret("jsmith99")
+    )
+    logger = logging.getLogger("ibcontroller.diagnostics")
+    logger.info("accessible_name=%r", "Logging in jsmith99")
+    try:
+        raise ValueError("available names: Logging in JSmith99")
+    except ValueError:
+        logger.exception("failed")
+    stop_logging()
+    text = (tmp_path / "x.log").read_text()
+    assert "jsmith99" not in text.lower()
+    assert "accessible_name='Logging in <redacted user name>'" in text
+
+
+def test_configure_logging_redacts_the_user_name_on_the_console():
+    configure_logging(sink="std", user_name=Secret("jsmith99"))
+    (console,) = logging.getLogger("ibcontroller").handlers
+    assert isinstance(console, logging.StreamHandler)
+    console.stream = stream = io.StringIO()
+    logging.getLogger("ibcontroller.login").info("Logging in jsmith99")
+    stop_logging()
+    assert "Logging in <redacted user name>" in stream.getvalue()
+
+
+@pytest.mark.parametrize("name", ["jsmith99", "a.b+c", 'jos\u00e9"x'])
+def test_configure_trace_redacts_the_user_name_and_stays_json(tmp_path, name):
+    configure_trace(
+        instance="paper", enabled=True, trace_dir=tmp_path, user_name=Secret(name)
+    )
+    line = json.dumps({"accessible_name": f"Logging in {name}"})
+    for stream in ("cmd", "event"):
+        logging.getLogger(f"ibcontroller.trace.paper.{stream}").debug(line)
+    stop_logging()
+    for filename in ("cmd-paper.jsonl", "events-paper.jsonl"):
+        written = json.loads((tmp_path / filename).read_text())
+        assert written == {"accessible_name": "Logging in <redacted user name>"}
+
+
+@pytest.mark.parametrize("name", [None, Secret(None), Secret("")])
+def test_configure_logging_without_a_user_name_alters_nothing(tmp_path, name):
+    configure_logging(log_dir=tmp_path, filename="x.log", sink="file", user_name=name)
+    logging.getLogger("ibcontroller.dispatch").info("hello")
+    stop_logging()
+    assert (tmp_path / "x.log").read_text().endswith(": hello\n")

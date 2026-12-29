@@ -924,6 +924,7 @@ def configure_app_logging(config: Config) -> None:
         max_bytes=config.log_max_bytes,
         backup_count=config.log_backup_count,
         instance=config.instance,
+        user_name=config.userid,
     )
 
 
@@ -938,6 +939,7 @@ def _configure_instance_logging(config: Config) -> logging.Logger:
         trace_dir=config.log_dir,
         max_bytes=config.log_max_bytes,
         backup_count=config.log_backup_count,
+        user_name=config.userid,
     )
     return configure_gateway_stdout(
         config.instance,

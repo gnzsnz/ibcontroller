@@ -27,6 +27,7 @@ from ibcontroller.launcher import (
     LaunchPlan,
     _build_classpath,
     _check_socket_path,
+    _configure_instance_logging,
     _detect_tws_version,
     _drain_stdout,
     _ensure_jts_ini,
@@ -1722,6 +1723,29 @@ def fake_spawn(monkeypatch, tmp_path, sock_path, event_sock_path):
     monkeypatch.setattr("ibcontroller.launcher.asyncio.create_subprocess_exec", spawn)
     yield process
     stop_logging()
+
+
+async def test_instance_logging_redacts_the_configured_user_name(tmp_path):
+    """The configured user name must reach both writers: the log and the trace."""
+    config = _config(
+        userid=Secret("jsmith99"),
+        log_dir=str(tmp_path),
+        log_sink=LogSink.FILE,
+        trace_enabled=True,
+    )
+    _configure_instance_logging(config)
+    logging.getLogger("ibcontroller.login").warning("Logging in jsmith99")
+    logging.getLogger(f"ibcontroller.trace.{config.instance}.cmd").debug(
+        '{"text": "Logging in jsmith99"}'
+    )
+    stop_logging()
+    for filename in (
+        f"ibcontroller-{config.instance}.log",
+        f"cmd-{config.instance}.jsonl",
+    ):
+        text = (tmp_path / filename).read_text()
+        assert "jsmith99" not in text
+        assert "Logging in <redacted user name>" in text
 
 
 async def test_launch_instance_terminates_jvm_when_cancelled_during_readiness(

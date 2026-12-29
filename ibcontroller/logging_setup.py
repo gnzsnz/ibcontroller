@@ -28,22 +28,25 @@ otherwise write Gateway/TWS's own log lines only to a file that
 by this -- it stays file-only regardless of `sink`, since it's meant to be
 tailed as two per-instance files, not mixed into a formatted stdout stream.
 
-**Sanitization is a separate concern, already solved elsewhere, not this module's
-job.** `secret.py`'s `Secret` protects a value at its own origin (`config.py`'s
-`Config.username`/`password`) -- its `__str__`/`__repr__` already return
-`"<redacted>"`, so a `Secret` passed into any `%s`-style log call
-(`logger.info("login as %s", config.username)`) is already safe by construction,
-the same way it's already safe in `dispatch.py`'s trace line. This module only
-decides where log records go and how they're formatted; it doesn't need to know
-`Secret` exists.
+**Credentials.** A `Secret` masks itself in any `%s`-style log call, so values
+from `Config` are safe at their origin. The user name also comes back from the
+UI (for example a "Logging in <user name>" label in a dump), as plain text no
+`Secret` protects. `configure_logging` and `configure_trace` therefore take
+`user_name` and replace it in every line they write. This happens on output only:
+recognisers still match on the original text. The Gateway/TWS stdout passthrough
+is not altered.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import logging.handlers
 import queue
+import re
 from pathlib import Path
+
+from typed_settings.types import Secret
 
 _FORMAT = "%(asctime)s %(levelname)s [%(instance)s] %(name)s: %(message)s"
 # No timestamp/level/name prefix -- for streams where each line already carries
@@ -52,6 +55,7 @@ _FORMAT = "%(asctime)s %(levelname)s [%(instance)s] %(name)s: %(message)s"
 # Gateway/TWS's own formatted log output). The FileHandler's own terminator
 # supplies the trailing newline.
 _MESSAGE_ONLY_FORMAT = "%(message)s"
+_REDACTED_USER_NAME = "<redacted user name>"
 # When trace is disabled the loggers are still created (so `dispatch.py`'s
 # `isEnabledFor(DEBUG)` gate is false even if a stale Dispatcher references
 # them) but set above CRITICAL with no handlers.
@@ -66,6 +70,33 @@ _TRACE_LEVEL_DISABLED = logging.CRITICAL + 1
 # all three, back to back); stopping a reconfiguring owner's *own* previous
 # listeners must not stop another owner's.
 _active_listeners: dict[str, list[logging.handlers.QueueListener]] = {}
+
+
+class _RedactingFormatter(logging.Formatter):
+    """Formatter that replaces `user_name` in the finished line, tracebacks
+    included, ignoring case. Matches substrings too: hiding too much is safe,
+    hiding too little is a leak."""
+
+    def __init__(
+        self,
+        fmt: str,
+        *,
+        defaults: dict[str, str] | None = None,
+        user_name: Secret | None = None,
+    ) -> None:
+        super().__init__(fmt, defaults=defaults)
+        name = user_name.get_secret_value() if user_name is not None else None
+        self._pattern: re.Pattern[str] | None = None
+        if name:
+            # Trace lines are JSON, where some characters are escaped.
+            forms = {name, json.dumps(name)[1:-1]}
+            self._pattern = re.compile("|".join(map(re.escape, forms)), re.IGNORECASE)
+
+    def format(self, record: logging.LogRecord) -> str:
+        line = super().format(record)
+        if self._pattern is None:
+            return line
+        return self._pattern.sub(_REDACTED_USER_NAME, line)
 
 
 class _FlushFileHandler(logging.FileHandler):
@@ -116,6 +147,7 @@ def _queued_file_handler(  # noqa: PLR0913 -- one keyword per format/rotation kn
     defaults: dict[str, str] | None = None,
     max_bytes: int = 0,
     backup_count: int = 0,
+    user_name: Secret | None = None,
 ) -> logging.handlers.QueueHandler:
     """Build one QueueHandler/QueueListener pair for `path` -- the QueueHandler
     is what callers attach to a logger (a synchronous `queue.put()`), the
@@ -128,7 +160,8 @@ def _queued_file_handler(  # noqa: PLR0913 -- one keyword per format/rotation kn
     `backup_count` old files; rollover runs on the listener thread, so it's
     single-threaded per stream and the queue absorbs its cost. `max_bytes=0`
     (the default) keeps the old unbounded-file behaviour. `defaults` supplies
-    values for extra `fmt` fields (e.g. `instance`) that records do not carry."""
+    values for extra `fmt` fields (e.g. `instance`) that records do not carry.
+    `user_name`, if given, is redacted from every line."""
     handler: _FlushFileHandler | _FlushRotatingFileHandler
     if max_bytes > 0:
         handler = _FlushRotatingFileHandler(
@@ -140,7 +173,9 @@ def _queued_file_handler(  # noqa: PLR0913 -- one keyword per format/rotation kn
         )
     else:
         handler = _FlushFileHandler(path, mode=mode, encoding="utf-8")
-    handler.setFormatter(logging.Formatter(fmt, defaults=defaults))
+    handler.setFormatter(
+        _RedactingFormatter(fmt, defaults=defaults, user_name=user_name)
+    )
     q = queue.Queue()
     listener = logging.handlers.QueueListener(q, handler)
     listener.start()
@@ -166,6 +201,7 @@ def configure_logging(  # noqa: PLR0913 -- one keyword per logging knob
     max_bytes: int = 0,
     backup_count: int = 0,
     instance: str = "",
+    user_name: Secret | None = None,
 ) -> None:
     """Configures the `ibcontroller` logger hierarchy (every submodule's
     `logging.getLogger(__name__)` is a child of it, e.g. `ibcontroller.dispatch`)
@@ -197,6 +233,8 @@ def configure_logging(  # noqa: PLR0913 -- one keyword per logging knob
 
     `instance` fills the `[%(instance)s]` field of every console and file line, so
     the output of several instances can be told apart; an empty value prints `[]`.
+
+    `user_name`, if given, is redacted from every line, console and file.
     """
     logger = logging.getLogger("ibcontroller")
     defaults = {"instance": instance}
@@ -207,7 +245,9 @@ def configure_logging(  # noqa: PLR0913 -- one keyword per logging knob
 
     if sink == "std":
         console = logging.StreamHandler()
-        console.setFormatter(logging.Formatter(_FORMAT, defaults=defaults))
+        console.setFormatter(
+            _RedactingFormatter(_FORMAT, defaults=defaults, user_name=user_name)
+        )
         logger.addHandler(console)
     elif sink == "file":
         if log_dir is not None:
@@ -222,6 +262,7 @@ def configure_logging(  # noqa: PLR0913 -- one keyword per logging knob
                     defaults=defaults,
                     max_bytes=max_bytes,
                     backup_count=backup_count,
+                    user_name=user_name,
                 )
             )
     else:
@@ -235,6 +276,7 @@ def configure_trace(
     trace_dir: str | Path | None = None,
     max_bytes: int = 0,
     backup_count: int = 0,
+    user_name: Secret | None = None,
 ) -> None:
     """Configures one instance's two trace streams, `ibcontroller.trace.{instance}`
     child loggers `.cmd` and `.event` -- the loggers `dispatch.py`'s `Dispatcher`
@@ -254,7 +296,7 @@ def configure_trace(
     that instance are stopped first. Reconfiguring a different instance leaves
     this one's streams untouched.
 
-    `max_bytes`/`backup_count`: same rotation contract as `configure_logging`.
+    `max_bytes`/`backup_count`/`user_name`: same contract as `configure_logging`.
     """
     key = f"trace:{instance}"
     _stop_listeners(key)
@@ -281,6 +323,7 @@ def configure_trace(
             fmt=_MESSAGE_ONLY_FORMAT,
             max_bytes=max_bytes,
             backup_count=backup_count,
+            user_name=user_name,
         )
     )
     event_logger.addHandler(
@@ -291,6 +334,7 @@ def configure_trace(
             fmt=_MESSAGE_ONLY_FORMAT,
             max_bytes=max_bytes,
             backup_count=backup_count,
+            user_name=user_name,
         )
     )
 
