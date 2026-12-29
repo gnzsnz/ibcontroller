@@ -20,10 +20,11 @@ Event arrivals are also logged at DEBUG in the normal app log (one
 human-readable line per message, via `_describe_event`), independent of
 trace mode.
 
-Credentials never reach this file as plaintext: `Config.username`/`password`
-are `Secret`, not `str`; `Request.wire` is the only place that ever unwraps
-one, so nothing downstream (including this module) ever sees the bare value.
-The trace logs `Request.trace()`, which redacts every `Secret` field.
+Configured credentials never reach this module as plaintext: `Config.userid`/
+`password` are `Secret`, not `str`, and only `Request.wire` unwraps one to send
+it. The trace logs `Request.trace()`, which redacts every `Secret` field. A result
+can still carry the user name in a UI label; `logging_setup.py` redacts it when
+the line is written.
 """
 
 from __future__ import annotations

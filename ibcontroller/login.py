@@ -78,7 +78,12 @@ from ibcontroller.actions import (
     type_text,
     wait_for_window,
 )
-from ibcontroller.agent_client import Component, ElementNotFoundError, WindowGoneError
+from ibcontroller.agent_client import (
+    Component,
+    CredentialRefusedError,
+    ElementNotFoundError,
+    WindowGoneError,
+)
 from ibcontroller.config import Config, Program, TradingMode
 from ibcontroller.dispatch import Dispatcher
 from ibcontroller.errors import IBControllerError, TransientError
@@ -750,13 +755,16 @@ class LoginManager:
     async def _login_form_shown(self) -> bool:
         """Whether the login frame shows its username field. TWS can report a 2FA
         close while the frame still shows 2FA, so a refill is only safe once the
-        form is back."""
+        form is back. The agent refuses to return the user name, which proves
+        the field was found."""
         try:
             await read_text(
                 self._dispatcher,
                 self._labels.login.username_field,
                 window_id=self._login_frame_window_id,
             )
+        except CredentialRefusedError:
+            return True
         except (ElementNotFoundError, WindowGoneError):
             return False
         return True

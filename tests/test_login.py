@@ -1299,6 +1299,26 @@ async def test_tws_late_2fa_close_without_login_form_does_not_relogin(
     assert sent.count("Username") == 1  # the initial fill only
 
 
+async def test_tws_late_2fa_close_relogs_in_when_user_name_is_refused(
+    sock_path, event_sock_path, monkeypatch
+):
+    """The agent refuses to read the user name field; the refusal means the
+    login form is shown, so the credentials are refilled."""
+    calls: list[dict] = []
+    base = _tracking_responder(calls)
+
+    def responder(request):
+        if request.get("cmd") == "get_text":
+            calls.append(request)
+            return {"ok": False, "error": "refused_credential_field", "detail": "x"}
+        return base(request)
+
+    await _late_close_run(sock_path, event_sock_path, monkeypatch, calls, responder)
+    assert "get_text" in [c.get("cmd") for c in calls]
+    sent = [c.get("target") for c in calls if c.get("cmd") == "set_text"]
+    assert sent.count("Username") == 2
+
+
 async def test_tws_failed_relogin_does_not_end_the_login_wait(
     sock_path, event_sock_path, monkeypatch
 ):

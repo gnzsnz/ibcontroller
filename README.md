@@ -464,7 +464,9 @@ or both.
   warning`). Credential *values* are never logged: `Config.userid`/`password` are
   `typed_settings.types.Secret`-wrapped, and a `Secret`'s `__str__`/`__repr__` both
   mask the real value (`*******`), so even a careless `logger.info("login as %s",
-  password)` stays safe. At `debug` this same file gets one line per arriving
+  password)` stays safe. TWS/Gateway also shows the user name in its own windows (for
+  example `Logging in <user name>`), so the configured user name is replaced with
+  `<redacted user name>` in every line of this log and of the wire trace. At `debug` this same file gets one line per arriving
   event message (IBC's always-on
   `logWindow` posture, mapped to our DEBUG level here) — e.g. `event: window_opened
   class=ibgateway.ax title='IBKR Gateway' seq=1`. Event content is window metadata

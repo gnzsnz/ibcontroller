@@ -28,6 +28,7 @@ import javax.swing.JCheckBox;
 import javax.swing.JList;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 
@@ -70,6 +71,10 @@ public final class AgentTests {
         run("findFirstList takes the first in tree order", AgentTests::findFirstListTakesFirstInTreeOrder);
         run("notFoundResponse carries items", AgentTests::notFoundResponseCarriesItems);
         run("applyCheckbox sets without clicking", AgentTests::applyCheckboxSetsWithoutClicking);
+        run("dump hides user names and passwords", AgentTests::dumpHidesCredentials);
+        run("dump keeps text fields without a password field", AgentTests::dumpKeepsPlainText);
+        run("get_text refuses user names and passwords", AgentTests::getTextRefusesCredentials);
+        run("get_text reads other text fields", AgentTests::getTextReadsPlainText);
         if (failures > 0) {
             System.out.println(failures + " test(s) failed");
             System.exit(1);
@@ -472,6 +477,60 @@ public final class AgentTests {
         panel.add(field);
         List<Component> found = ComponentLookup.matchesByAccessibleName(panel, "password");
         check(found.size() == 1 && found.get(0) == field, "field not found");
+    }
+
+    /** Login form with two user name/password pairs in separate containers, one hidden. */
+    private static List<JTextField> loginFields() {
+        JPanel root = new JPanel();
+        List<JTextField> fields = new ArrayList<>();
+        for (boolean visible : new boolean[] {true, false}) {
+            JPanel pair = new JPanel();
+            pair.setVisible(visible);
+            for (JTextField field :
+                    List.of(new JTextField("jsmith"), new JPasswordField("hunter2"))) {
+                JPanel row = new JPanel();
+                row.add(field);
+                pair.add(row);
+                fields.add(field);
+            }
+            root.add(pair);
+        }
+        return fields;
+    }
+
+    private static void dumpHidesCredentials() {
+        for (JTextField field : loginFields()) {
+            boolean password = field instanceof JPasswordField;
+            Map<String, Object> entry = ComponentLookup.describe(field, field.getParent());
+            String expected =
+                    password ? "<redacted password len=7>" : "<redacted user name len=6>";
+            check(expected.equals(entry.get("text")), "text: " + entry.get("text"));
+            check(
+                    entry.get("credential_field").equals(password),
+                    "credential_field must mark password fields only");
+        }
+    }
+
+    private static void dumpKeepsPlainText() {
+        JPanel panel = new JPanel();
+        JTextField field = new JTextField("4001");
+        panel.add(field);
+        check("4001".equals(ComponentLookup.describe(field, panel).get("text")), "text hidden");
+    }
+
+    private static void getTextRefusesCredentials() {
+        for (JTextField field : loginFields()) {
+            try {
+                ComponentLookup.readText(field, "x");
+            } catch (ComponentLookup.CredentialRefusedException e) {
+                continue;
+            }
+            throw new AssertionError("not refused: " + field.getClass().getName());
+        }
+    }
+
+    private static void getTextReadsPlainText() {
+        check("4001".equals(ComponentLookup.readText(new JTextField("4001"), "x")), "wrong text");
     }
 
     private static void lookupNested() {

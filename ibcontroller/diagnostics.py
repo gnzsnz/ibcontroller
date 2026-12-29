@@ -47,7 +47,7 @@ def log_sink(event: WindowEvent, text: str) -> None:
 
 def format_dump(event: WindowEvent, components: list[Component]) -> str:
     """One line per component: class, name/accessible_name/text (when
-    present -- `dump` already omits `text` for credential fields, nothing
+    present -- `dump` already redacts the user name and password, nothing
     extra to redact here), enabled/visible."""
     header = (
         f"{event.kind} {event.window.class_} {event.window.title!r} "

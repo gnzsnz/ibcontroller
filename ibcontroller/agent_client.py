@@ -315,7 +315,7 @@ class Dump(Request[list[Component]]):
 class GetText(Request[str]):
     """Returns the text of the component identified by `target`.
     `window_id`, if given, scopes the search to one window.
-    `CredentialRefusedError` if `target` is a password field,
+    `CredentialRefusedError` if `target` is a password or user name field,
     `WindowGoneError` if `window_id` no longer resolves to an open window."""
 
     cmd: ClassVar[str] = "get_text"
