@@ -40,6 +40,8 @@ import java.util.function.Consumer;
 public final class AgentMain {
 
     private static final Logger LOG = Logger.getLogger(AgentMain.class.getName());
+    /** Parent of every agent logger. Held here because the LogManager keeps only weak references. */
+    private static final Logger AGENT_LOG = Logger.getLogger(AgentMain.class.getPackageName());
     private static final long ACCEPT_RETRY_MS = 100;
 
     private AgentMain() {}
@@ -120,6 +122,10 @@ public final class AgentMain {
      * {@code ibcontroller.logfile} is absent (e.g. {@code make run}), logs go to
      * stderr only.
      *
+     * <p>The level applies to the agent's own loggers. All other loggers in the JVM stay at INFO
+     * or stricter: at FINE, AWT floods the file and {@code HttpURLConnection} writes HTTP headers,
+     * session cookies included.
+     *
      * <p>Rotation: {@code -Dibcontroller.logfile.maxbytes=<N>} and
      * {@code -Dibcontroller.logfile.backupcount=<N>} mirror Python's own
      * {@code log_max_bytes}/{@code log_backup_count}. {@code FileHandler}'s own
@@ -128,14 +134,14 @@ public final class AgentMain {
      * rotation on the JVM's own thread. {@code maxbytes=0} (the default if the
      * property is absent) keeps the old unbounded, append-only file.
      */
-    private static void configureLogging() throws Exception {
+    static void configureLogging() throws Exception {
         Logger root = Logger.getLogger("");
         root.setUseParentHandlers(false);
 
         String levelName = System.getProperty("ibcontroller.log.level", "INFO");
         Level level = parseLevel(levelName);
-        root.setLevel(level);
-        LOG.setLevel(level);
+        AGENT_LOG.setLevel(level);
+        root.setLevel(level.intValue() > Level.INFO.intValue() ? level : Level.INFO);
 
         String logFile = System.getProperty("ibcontroller.logfile");
         if (logFile != null && !logFile.isEmpty()) {

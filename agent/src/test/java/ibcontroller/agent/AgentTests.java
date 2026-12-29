@@ -13,6 +13,8 @@ import java.nio.channels.ClosedChannelException;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
 import java.nio.channels.spi.SelectorProvider;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -40,6 +42,8 @@ public final class AgentTests {
         run("accept loop survives errors", AgentTests::acceptLoopSurvives);
         run("deferred click failure is logged", AgentTests::deferredClickLogged);
         run("not_found response is not a warning", AgentTests::notFoundNotWarned);
+        run("DEBUG applies to agent loggers only", AgentTests::debugLevelIsAgentOnly);
+        run("WARNING applies to all loggers", AgentTests::warningLevelIsGlobal);
         run("get_text with a stale window_id is window_gone", AgentTests::getTextStaleWindow);
         run("get_text without a target is bad_request", AgentTests::getTextBadRequest);
         run("activation events do not overflow", AgentTests::activationEventsDoNotOverflow);
@@ -228,6 +232,62 @@ public final class AgentTests {
         } catch (Exception e) {
             throw new AssertionError(e);
         }
+    }
+
+    /** Runs configureLogging at a level and returns what one agent and one other logger wrote. */
+    private static String logFileAt(String levelName) {
+        Logger root = Logger.getLogger("");
+        Logger agentParent = Logger.getLogger("ibcontroller.agent");
+        Logger agent = Logger.getLogger(Protocol.class.getName());
+        Logger other = Logger.getLogger("other.Library");
+        Level rootLevel = root.getLevel();
+        Level agentLevel = agentParent.getLevel();
+        List<Handler> originalHandlers = List.of(root.getHandlers());
+        try {
+            Path file = Files.createTempFile("agent-log", ".log");
+            try {
+                originalHandlers.forEach(root::removeHandler); // keep test records off the console
+                System.setProperty("ibcontroller.log.level", levelName);
+                System.setProperty("ibcontroller.logfile", file.toString());
+                AgentMain.configureLogging();
+                agent.fine("agent-fine");
+                agent.info("agent-info");
+                agent.warning("agent-warning");
+                other.fine("other-fine");
+                other.info("other-info");
+                other.warning("other-warning");
+            } finally {
+                System.clearProperty("ibcontroller.log.level");
+                System.clearProperty("ibcontroller.logfile");
+                for (Handler handler : root.getHandlers()) {
+                    root.removeHandler(handler);
+                    handler.close();
+                }
+                originalHandlers.forEach(root::addHandler);
+                root.setLevel(rootLevel);
+                agentParent.setLevel(agentLevel);
+            }
+            String written = Files.readString(file);
+            Files.delete(file);
+            return written;
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static void debugLevelIsAgentOnly() {
+        String log = logFileAt("DEBUG");
+        check(log.contains("agent-fine"), "agent FINE must be written at DEBUG");
+        check(!log.contains("other-fine"), "non-agent FINE must not be written at DEBUG");
+        check(log.contains("other-info"), "non-agent INFO must be written at DEBUG");
+    }
+
+    private static void warningLevelIsGlobal() {
+        String log = logFileAt("WARNING");
+        check(!log.contains("agent-info"), "agent INFO must not be written at WARNING");
+        check(!log.contains("other-info"), "non-agent INFO must not be written at WARNING");
+        check(log.contains("agent-warning"), "agent WARNING must be written at WARNING");
+        check(log.contains("other-warning"), "non-agent WARNING must be written at WARNING");
     }
 
     /** Scripted server: accept 1 throws IOException, 2-3 return clients, 4 closes itself. */

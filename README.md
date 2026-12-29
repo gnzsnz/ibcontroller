@@ -436,6 +436,10 @@ both the Python app log and (via `-Dibcontroller.log.level`) the Java agent log:
 | `warning` | `WARNING` | `WARNING` |
 | `error` | `ERROR` | `SEVERE` |
 
+In the Java agent log, `debug` applies to the agent's own loggers only. Other Java
+loggers in the TWS/Gateway JVM (AWT, HTTP, ...) stay at `INFO`, or at the configured
+level when it is stricter.
+
 The default `info` is quiet — it records the *actions* taken and problems found,
 not the raw event stream. `debug` additionally logs every event message that
 arrives on the Python side (below).
