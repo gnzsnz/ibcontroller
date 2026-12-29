@@ -246,34 +246,24 @@ agent's UI thread.
 Dumps land in `ibcontroller-{instance}.log` at `INFO` level.
 
 `diagnostic_settings_sweep` (default `false`) is independent of those two:
-while the Global Configuration dialog is open for declarative settings, it
+after login it opens the Global Configuration dialog, even when no setting has a
+value, applies the declarative settings, then
 selects each tree node listed in `labels.json` `settings.sweep_paths` and logs
 that panel's component dump (`settings sweep:` lines, same log). Read-only.
 A node the running TWS/Gateway build lacks is logged as `not found`. The tree
-cannot be enumerated, so extend `sweep_paths` to probe more nodes. Use it to
+cannot be enumerated, so name other nodes in `sweep_paths` to probe them; a list in
+your own `labels.json` replaces the bundled one. Use it to
 learn a panel's layout before writing a declarative entry, and after a
 TWS/Gateway upgrade.
 
 ### Reporting an unhandled dialog
 
-Use this when a dialog appears that ibcontroller does not handle: it stays on
-screen, and the log may have an `unhandled window` line for it.
+When a dialog appears that ibcontroller does not handle, or to ask for a new dialog, setting
+or menu item, follow [How to report a feature request](Feature-requests.md).
 
-1. Set `trace_enabled` (`IBC_TRACE_ENABLED=true`), `diagnostic_when="open"`
-   (`IBC_DIAGNOSTIC_WHEN=open`) and `diagnostic_scope="unknown"`
-   (`IBC_DIAGNOSTIC_SCOPE=unknown`). Also set `log_level="debug"`
-   (`IBC_LOG_LEVEL=debug`) if the window may be hidden and shown again, so the
-   activation lines are logged.
-2. Reproduce the problem, then attach `ibcontroller-{instance}.log`,
-   `events-{instance}.jsonl`, `cmd-{instance}.jsonl` and
-   `ibcontroller-java-agent-{instance}.log`. With `log_sink = "std"` the app log
-   is the console output.
-3. `window_activated` and `window_deactivated` lines in
-   `events-{instance}.jsonl` show a window hidden and then shown again. They are
-   traced and logged and never reach recognisers or login; only
-   `diagnostic_when="activate"` uses them, to dump the window.
-4. Credentials are not written to these files (`dump` redacts them), but skim
-   them before posting.
+`window_activated` and `window_deactivated` lines in `events-{instance}.jsonl` show a window
+hidden and then shown again. They are traced and logged and never reach recognisers or login;
+only `diagnostic_when="activate"` uses them, to dump the window.
 
 ## Declarative configuration
 

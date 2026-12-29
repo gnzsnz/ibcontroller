@@ -35,3 +35,7 @@ getting a dev environment running, see
 Open an issue using the [issue template](.github/ISSUE_TEMPLATE.md): what's the problem, what's
 the scope of the fix or feature. Include TWS/Gateway version and platform (macOS/Linux) for
 bug reports where relevant — this project's supported target platforms.
+
+To request a dialog, setting or menu item, follow
+[How to report a feature request](docs/Feature-requests.md): it shows how to capture a dump of the
+real window.

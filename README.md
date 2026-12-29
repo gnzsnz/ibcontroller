@@ -597,6 +597,12 @@ waits up to 5 s, the exit up to 8 s, then SIGTERM gets 5 s. Docker sends SIGKILL
 default, which loses the graceful close. Set `stop_grace_period: 30s` (Compose) or
 `docker stop -t 30` to keep it.
 
+## Reporting bugs and requesting features
+
+To ask for a new dialog, setting or menu item, or to report a dialog that ibcontroller does not
+handle, follow [How to report a feature request](./docs/Feature-requests.md): it shows how to
+capture what we need.
+
 ## License
 
 ```text
