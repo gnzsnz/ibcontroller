@@ -119,6 +119,11 @@ logs its controls. It works without any setting in `[ibkr]`.
 
 Attach `ibcontroller-{instance}.log`, and say which control on the screen you need.
 
+The dumps are large, so the log can reach its size limit and rotate in the middle of the sweep.
+The first part is then in `ibcontroller-{instance}.log.1`: attach that file too. To keep
+everything in one file, set `log_max_bytes = 0` (`IBC_LOG_MAX_BYTES=0`) for this run, which turns
+log rotation off.
+
 ## A menu item
 
 A window dump lists the top-level menus but not the items inside them. Send this instead:
