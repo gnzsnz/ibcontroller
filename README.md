@@ -21,6 +21,10 @@ It provides a "**declarative**" engine, so settings and pop-ups can be "declared
 
 ## How to use it
 
+You need TWS or IB Gateway already installed. For TWS, install the **offline** version, the one
+without auto-update: ibcontroller does not support the auto-update version. See
+[Finding the TWS / Gateway installation](#finding-the-tws--gateway-installation).
+
 To use `ibcontroller` the recommended way is to install with uv/pipx or pip:
 
 ```bash
@@ -504,8 +508,13 @@ or both.
 ## Finding the TWS / Gateway installation
 
 ibcontroller does not install anything: it launches the TWS or Gateway you already
-installed with IBKR's own installer, using that install's jars and bundled JRE. It
-resolves the installation in three steps.
+installed with IBKR's own installer, using that install's jars and bundled JRE.
+
+For TWS, use the **offline** version of the installer, the one without auto-update. ibcontroller
+looks for an install directory with the version in its name, as in the table below. On macOS the
+auto-update version installs to plain `Trader Workstation`, and ibcontroller does not find it.
+
+It resolves the installation in three steps.
 
 1. **Install root** (`tws_path`). Unless set, it defaults to:
 
@@ -533,6 +542,19 @@ resolves the installation in three steps.
 If nothing matches, ibcontroller exits with an error naming `tws_path` and
 `tws_channel`. A `program = "tws"` request with no TWS install falls back to a
 Gateway install; the reverse does not (details above).
+
+If TWS is installed but ibcontroller does not find it, check the name of its directory. No
+version in the name means the auto-update version: install the offline one. The log shows one of
+these:
+
+- `no tws installation found (...) -- falling back to the gateway installation ...`: a warning.
+  ibcontroller found a Gateway install and runs that one as TWS.
+- `no tws installation found (...) -- set tws_version explicitly, or check tws_path/tws_channel`:
+  an error, and ibcontroller stops. There is no Gateway install to fall back to, or none on the
+  requested `tws_channel`.
+- `.../jars not found -- is it installed under ...`: an error, and ibcontroller stops. It follows
+  the fallback warning above when `tws_version` is set and Gateway does not have that version
+  either.
 
 Settings (`tws_settings_path`) are separate from the install root: each instance
 defaults to its own `~/Jts/<instance>`, so `paper` and `live` do not share state.
@@ -574,6 +596,12 @@ p99 4.3 s, max 4.9 s. A slow path (a dialog open, a stuck menu) can take longer:
 waits up to 5 s, the exit up to 8 s, then SIGTERM gets 5 s. Docker sends SIGKILL after 10 s by
 default, which loses the graceful close. Set `stop_grace_period: 30s` (Compose) or
 `docker stop -t 30` to keep it.
+
+## Reporting bugs and requesting features
+
+To ask for a new dialog, setting or menu item, or to report a dialog that ibcontroller does not
+handle, follow [How to report a feature request](./docs/Feature-requests.md): it shows how to
+capture what we need.
 
 ## License
 

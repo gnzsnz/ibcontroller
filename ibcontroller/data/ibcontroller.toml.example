@@ -124,9 +124,9 @@
 # "never" (off) (env: IBC_DIAGNOSTIC_WHEN)
 # Default "never"
 # diagnostic_when = "open"
-# diagnostic_settings_sweep: while the Global Configuration dialog is open, log a dump
-# of each tree node in labels.json settings.sweep_paths (read-only; env:
-# IBC_DIAGNOSTIC_SETTINGS_SWEEP)
+# diagnostic_settings_sweep: true or false. true: after login, open the Global
+# Configuration dialog and log a dump of each screen in labels.json settings.sweep_paths;
+# false: no dump (env: IBC_DIAGNOSTIC_SETTINGS_SWEEP)
 # Default false
 # diagnostic_settings_sweep = true
 
