@@ -312,10 +312,11 @@ def test_build_classpath(tmp_path):
 
 
 def test_build_classpath_missing_jars_dir_raises(tmp_path):
-    with pytest.raises(LauncherError, match="not found"):
+    with pytest.raises(LauncherError, match="not found") as excinfo:
         _build_classpath(
             tmp_path / "nope", tmp_path / ".install4j", tmp_path / "agent.jar"
         )
+    assert str(excinfo.value).endswith(f"installed under {tmp_path}?")
 
 
 def test_find_java_bin_macos_jre_subdir(tmp_path):

@@ -487,7 +487,7 @@ def _build_classpath(program_path: Path, install4j_dir: Path, agent_jar: Path) -
     if not jars_dir.is_dir():
         raise LauncherError(
             f"IBController > {jars_dir} not found -- is it installed under "
-            "{program_path.parent}?"
+            f"{program_path.parent}?"
         )
     jars = sorted(str(p) for p in jars_dir.glob("*.jar"))
     jars.append(str(install4j_dir / "i4jruntime.jar"))
