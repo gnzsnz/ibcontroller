@@ -136,9 +136,9 @@
 # read_only_login = false
 
 # IBC: SecondFactorDevice -- name of the 2FA device to pick when the second factor window
-# lists several (the text of the list entry, e.g. "IB Key"; ignores case; env:
-# IBC_SECOND_FACTOR_DEVICE). Unset with the list showing: an error is logged and you
-# choose in the window.
+# lists several: the text of the list entry, e.g. "IB Key" or "Passkey" (ignores case;
+# env: IBC_SECOND_FACTOR_DEVICE). Unset with the list showing: an error is logged and you
+# choose in the window. With "Passkey" you still answer the Passkey check yourself.
 # second_factor_device = "IB Key"
 
 # IBC: ExistingSessionDetectedAction -- how ibcontroller itself reacts to Gateway's
