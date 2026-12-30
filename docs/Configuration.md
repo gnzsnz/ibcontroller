@@ -110,6 +110,8 @@ Settings related to TWS/ibgateway.
 
 When the second factor window shows "Select second factor device", the list entry equal to `second_factor_device` (ignoring case) is selected and `OK` is clicked. With the field unset, an error is logged and the window is left to you.
 
+With the field set, the list is answered every time it opens, also when you open it yourself with `Change security device`. To use another device, change or unset the field first.
+
 IBKR remembers the last device used and then opens its screen directly, without the list.
 
 ### Passkey

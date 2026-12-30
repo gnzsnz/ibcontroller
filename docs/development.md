@@ -419,8 +419,9 @@ call each other.
     `second_factor_device` entry and clicks `mfa.device_ok_button`. Every failure is logged and the
     window is left to the user; `read_only_login` on TWS wins over the selection.
   - When the 2FA screen shows `mfa.passkey_prompt`, Login clicks `mfa.passkey_button`, whatever
-    `second_factor_device` says: the screen cannot progress without the click. The normal 2FA wait then covers the Passkey check, which the user or a FIDO key answers. A failed
-    click is logged and the window is left to the user. `read_only_login` on TWS wins: no click.
+    `second_factor_device` says: the screen cannot progress without the click. The normal 2FA wait
+    then covers the Passkey check, which the user or a FIDO key answers. A failed click is logged and
+    the window is left to the user. `read_only_login` on TWS wins: no click.
   - Both steps run once each time their screen appears, not once per login: IB can show a 2FA screen
     again with no new credentials, for example after "Re-login is required". On Gateway every 2FA
     window is a new screen. On TWS a screen is new once the poll saw the login frame without it.
