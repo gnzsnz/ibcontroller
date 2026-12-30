@@ -60,8 +60,13 @@ When the 2FA window lists devices ("Select second factor device"), the
 choice is left to the user.
 
 When the 2FA screen asks for a Passkey, nothing happens until its button is
-clicked, so login clicks it once per attempt (`_start_passkey_check`). The user or
-a FIDO key answers the check that follows; the normal 2FA wait covers it.
+clicked, so login clicks it (`_start_passkey_check`). The user or a FIDO key answers
+the check that follows; the normal 2FA wait covers it.
+
+Both steps run once each time their screen appears, not once per login: IB can show
+a 2FA screen again with no new credentials, for example after "Re-login is
+required". On Gateway every screen is a new window. TWS shows them all in the login
+frame, so there a screen is new once the poll saw the frame without it.
 """
 
 from __future__ import annotations
@@ -209,8 +214,8 @@ class LoginManager:
         self._retry_failed: asyncio.Future[None] | None = None  # set by run()
         self.main_window_id: str | None = None
         self._read_only_clicked = False  # the 2FA close is then expected, not timed
-        self._device_selection_done = False  # one device selection per login attempt
-        self._passkey_click_done = False  # one Passkey click per login attempt
+        self._device_selection_done = False  # for the list now on screen
+        self._passkey_click_done = False  # for the Passkey screen now on screen
 
     def is_logged_in(self) -> bool:
         """Returns whether this cycle's login sequence completed (`state` is
@@ -396,10 +401,9 @@ class LoginManager:
     async def _poll_tws_2fa_frame(self) -> None:
         """Sets `MFA_IN_PROGRESS` while the login frame shows the 2FA heading,
         then keeps checking the frame for the device list and the Passkey
-        screen until both were answered: they can appear after the heading and
-        in either order (`Change security device` leads from the Passkey screen
-        to the list). Best effort: `state` is status only, so a failed check
-        ends the poll instead of the login."""
+        screen until login ends: they can appear after the heading, in any order
+        and more than once. Best effort: `state` is status only, so a failed
+        check ends the poll instead of the login."""
         label = self._labels.mfa.tws_frame_label
         while True:
             await asyncio.sleep(_TWS_2FA_POLL_SECONDS)
@@ -408,7 +412,6 @@ class LoginManager:
             awaiting_screen = (
                 self.state is LoginState.MFA_IN_PROGRESS
                 and not self._config.read_only_login
-                and not (self._device_selection_done and self._passkey_click_done)
             )
             if self.state is not LoginState.LOGGING_IN and not awaiting_screen:
                 continue
@@ -422,6 +425,11 @@ class LoginManager:
                 logger.warning("IBController > 2FA frame poll stopped: %s", exc)
                 return
             if awaiting_screen:
+                # A screen that is gone counts as new when it comes back.
+                if not self._shows_device_list(components):
+                    self._device_selection_done = False
+                if not self._shows_passkey_prompt(components):
+                    self._passkey_click_done = False
                 await self._answer_2fa_screen(self._login_frame_window_id, components)
                 continue
             if self.state is LoginState.LOGGING_IN and any(
@@ -579,6 +587,8 @@ class LoginManager:
                     logger.info(
                         "IBController > second factor authentication in progress"
                     )
+                    self._device_selection_done = False  # every window is a new screen
+                    self._passkey_click_done = False
                     await self._answer_2fa_screen(event.window.window_id)
                     # No cap: IB closes the dialog itself, and when decides the branch
                     await sub.wait(
@@ -701,36 +711,52 @@ class LoginManager:
         await self._select_second_factor_device(window_id, components)
         await self._start_passkey_check(window_id, components)
 
+    def _shows_device_list(self, components: list[Component]) -> bool:
+        """Whether the device prompt is showing. TWS keeps hidden 2FA screens in
+        the component tree, so a prompt that is only present does not count."""
+        prompt = self._labels.mfa.device_prompt
+        return any(
+            c.showing
+            and (
+                text_matches(prompt, c.text or "")
+                or text_matches(prompt, c.accessible_name or "")
+            )
+            for c in components
+        )
+
+    def _shows_passkey_prompt(self, components: list[Component]) -> bool:
+        """Whether the Passkey prompt is showing; see `_shows_device_list`."""
+        prompt = self._labels.mfa.passkey_prompt
+        return any(
+            c.showing
+            and (
+                label_matches(prompt, c.accessible_name)
+                or label_matches(prompt, c.text)
+            )
+            for c in components
+        )
+
     async def _start_passkey_check(
         self, window_id: str, components: list[Component]
     ) -> None:
-        """Clicks the Passkey button, once per login attempt, when the window
-        shows the Passkey prompt. TWS keeps hidden screens in the login frame,
-        so only a prompt that is showing counts. Never clicks for a read-only
-        login on TWS: it would start a full trading login. A failed click is
-        logged and the window is left to the user."""
+        """Clicks the Passkey button, once per appearance of the Passkey screen.
+        Never clicks for a read-only login on TWS: it would start a full trading
+        login. A failed click is logged and the window is left to the user."""
         if self._passkey_click_done:
             return
         if self._config.read_only_login and self._config.program == Program.TWS:
             return
-        labels = self._labels.mfa
-        if not any(
-            c.showing
-            and (
-                label_matches(labels.passkey_prompt, c.accessible_name)
-                or label_matches(labels.passkey_prompt, c.text)
-            )
-            for c in components
-        ):
+        if not self._shows_passkey_prompt(components):
             return
         self._passkey_click_done = True
+        button = self._labels.mfa.passkey_button
         try:
-            await click(self._dispatcher, labels.passkey_button, window_id=window_id)
+            await click(self._dispatcher, button, window_id=window_id)
         except (ElementNotFoundError, WindowGoneError, AgentError) as exc:
             logger.error(
                 "IBController > could not start the Passkey authentication, click %r "
                 "in the window: %s",
-                labels.passkey_button,
+                button,
                 exc,
             )
             return
@@ -742,16 +768,11 @@ class LoginManager:
         self, window_id: str, components: list[Component]
     ) -> None:
         """Picks `second_factor_device` in the 2FA window's device list and
-        clicks OK, when the window shows the device prompt. Every UI failure
-        is logged and the window is left to the user."""
+        clicks OK, once per appearance of the list. Every UI failure is logged
+        and the window is left to the user."""
         if self._device_selection_done:
             return
-        prompt = self._labels.mfa.device_prompt
-        if not any(
-            text_matches(prompt, c.text or "")
-            or text_matches(prompt, c.accessible_name or "")
-            for c in components
-        ):
+        if not self._shows_device_list(components):
             return
         self._device_selection_done = True
         device = (self._config.second_factor_device or "").strip()

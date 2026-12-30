@@ -114,7 +114,7 @@ IBKR remembers the last device used and then opens its screen directly, without 
 
 ### Passkey
 
-When the second factor screen says "Use your Passkey device", login clicks `Authenticate >` once per login attempt, on Gateway and TWS. There is no setting for it. You then answer the Passkey check yourself: scan the QR code with your phone or use your FIDO key. ibcontroller never holds a passkey. If the click fails, an error is logged and the window is left to you.
+When the second factor screen says "Use your Passkey device", login clicks `Authenticate >` once each time the screen appears, on Gateway and TWS. There is no setting for it. You then answer the Passkey check yourself: scan the QR code with your phone or use your FIDO key. ibcontroller never holds a passkey. If the click fails, an error is logged and the window is left to you.
 
 With `read_only_login` on TWS, login does not click: it would start a full trading login.
 
