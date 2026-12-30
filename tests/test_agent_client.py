@@ -48,6 +48,24 @@ from tests.fakes import FakeCommandServer, FakeEventServer
 pytestmark = pytest.mark.asyncio
 
 
+# --- event reprs -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("window", "expected"),
+    [
+        (WindowInfo(class_="c"), "window_opened class=c seq=7"),
+        (
+            WindowInfo(class_="c", title="It's", window_id="w1", visible=False),
+            """window_opened class=c title="It's" window_id=w1 visible=False seq=7""",
+        ),
+    ],
+    ids=["required-only", "all-fields"],
+)
+def test_window_event_repr_leaves_out_missing_fields(window, expected):
+    assert repr(WindowEvent(seq=7, kind="window_opened", window=window)) == expected
+
+
 # --- derive_event_socket_path -----------------------------------------------------
 
 

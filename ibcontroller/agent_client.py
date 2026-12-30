@@ -147,14 +147,24 @@ converter.register_structure_hook(
 )
 
 
+# Each event class writes its own `__repr__`, the text of the DEBUG log line: attrs
+# would replace one inherited from a base class. Window metadata only, no field values.
+
+
 @attrs.define(frozen=True)
 class Hello:
     protocol_version: int
+
+    def __repr__(self) -> str:
+        return f"hello protocol_version={self.protocol_version}"
 
 
 @attrs.define(frozen=True)
 class Snapshot:
     windows: list[WindowInfo]
+
+    def __repr__(self) -> str:
+        return f"snapshot windows={len(self.windows)}"
 
 
 @attrs.define(frozen=True)
@@ -167,15 +177,28 @@ class WindowEvent:
     kind: str
     window: WindowInfo
 
+    def __repr__(self) -> str:
+        win = self.window
+        title = f" title={win.title!r}" if win.title else ""
+        wid = f" window_id={win.window_id}" if win.window_id else ""
+        visible = f" visible={win.visible}" if win.visible is not None else ""
+        return f"{self.kind} class={win.class_}{title}{wid}{visible} seq={self.seq}"
+
 
 @attrs.define(frozen=True)
 class Overflow:
     from_seq: int
 
+    def __repr__(self) -> str:
+        return f"overflow from_seq={self.from_seq}"
+
 
 @attrs.define(frozen=True)
 class Keepalive:
     ts: int
+
+    def __repr__(self) -> str:
+        return f"keepalive ts={self.ts}"
 
 
 AgentEventMessage = Hello | Snapshot | WindowEvent | Overflow | Keepalive
