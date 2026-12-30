@@ -286,7 +286,7 @@
 # "Accept incoming connection" dialog, shown when an API client connects: "accept" clicks
 # "OK" or "Yes", "reject" clicks "No", "manual" leaves it to you. Rejecting everything and
 # listing the trusted IP addresses in the API settings is the more secure setup.
-# Unverified, the text comes from IBC's source and was not seen on a live window.
+# Seen on TWS; not seen on Gateway.
 # Modes "manual", "accept", "reject" (no true/false). Default "manual"
 # accept_incoming_connections = "manual"
 

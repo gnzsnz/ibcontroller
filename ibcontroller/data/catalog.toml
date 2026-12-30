@@ -170,7 +170,7 @@ off = []
 on = [ { click = ["Yes"] } ]
 no = [ { click = ["No"] } ]
 
-# Unverified (IBC: AcceptIncomingConnectionDialogHandler). Shown when an API client
+# IBC: AcceptIncomingConnectionDialogHandler. Shown when an API client
 # outside the trusted IPs connects; matched by message text, as the window title is not
 # the phrase. "manual" leaves it to the user; the secure choice is "reject" plus a trusted
 # IP list in the API settings.

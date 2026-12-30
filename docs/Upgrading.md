@@ -67,7 +67,6 @@ These entries ship working as designed from IBC's source, without a check agains
 
 | Entry | Reason |
 | --- | --- |
-| `accept_incoming_connections` | Dialog text from IBC's source. The dialog never opened on Gateway paper, from localhost or from another host; whether Gateway can show it at all is unknown. |
 | `crypto_order_confirmation` | Dialog text from IBC's source; needs a cryptocurrency order to trigger it. |
 | `password_expiry_warning` | Dialog text from the Gateway and TWS program files; the notice cannot be triggered on the available accounts. |
 | `auto_restart_confirmation` | Dialog text from IBC's source; the popup was not seen on a live run. |
@@ -133,7 +132,7 @@ variables only.
 | `AutoRestartTime` | `auto_restart_time` | Implemented. |
 | `ColdRestartTime` | `cold_restart_time` | Implemented. |
 | `ClosedownAt` | `closedown_at` | Implemented. |
-| `AcceptIncomingConnectionAction` | `accept_incoming_connections` | Implemented; unverified live. |
+| `AcceptIncomingConnectionAction` | `accept_incoming_connections` | Implemented; the dialog has not been seen on Gateway. |
 | `AllowBlindTrading` | `blind_trading` | Implemented; unverified live. |
 | `SaveTwsSettingsAt` | none | Not implemented. |
 | `ConfirmCryptoCurrencyOrders` | `crypto_order_confirmation` | Implemented; unverified live. |
