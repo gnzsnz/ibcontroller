@@ -4,6 +4,10 @@
 
 No breaking changes.
 
+### New
+
+- Passkey: when the second factor screen asks for a Passkey, login clicks `Authenticate >` for you. You still answer the Passkey check. See [Configuration](Configuration.md#passkey).
+
 ### Changed
 
 - Fewer `unhandled unprompted window` lines at `INFO`. Windows that every run shows (login, main window, splash, 2FA, Global Configuration) are now logged at `DEBUG`; an unknown dialog is still logged at `INFO`.

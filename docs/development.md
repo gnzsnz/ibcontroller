@@ -418,6 +418,10 @@ call each other.
   - When the 2FA window lists devices (the `mfa.device_prompt` label), Login selects the
     `second_factor_device` entry and clicks `mfa.device_ok_button`. Every failure is logged and the
     window is left to the user; `read_only_login` on TWS wins over the selection.
+  - When the 2FA screen shows `mfa.passkey_prompt`, Login clicks `mfa.passkey_button` once per login
+    attempt, whatever `second_factor_device` says: the screen cannot progress without the click. The
+    normal 2FA wait then covers the Passkey check, which the user or a FIDO key answers. A failed
+    click is logged and the window is left to the user. `read_only_login` on TWS wins: no click.
   - Domains do not call each other; L6 wires them together. L6 builds the registry
     (`build_default_registry`) and runs the settings sequence (`apply_declarative_settings`), one
     call per domain. A step that belongs to another domain (the diagnostic settings sweep) is

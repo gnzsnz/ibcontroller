@@ -147,6 +147,10 @@ class MfaLabels:
     """Button that confirms the selected device."""
     passkey_window_title: str
     """Title of the window with the Passkey QR code, expected on a Passkey login."""
+    passkey_prompt: str
+    """Label on the 2FA screen that waits for a Passkey."""
+    passkey_button: str
+    """Button on that screen that starts the Passkey check."""
 
 
 @attrs.define(frozen=True)

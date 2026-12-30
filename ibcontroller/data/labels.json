@@ -20,7 +20,9 @@
     "read_only_button": "Enter Read Only",
     "device_prompt": "Select second factor device",
     "device_ok_button": "OK",
-    "passkey_window_title": "Passkey Authentication"
+    "passkey_window_title": "Passkey Authentication",
+    "passkey_prompt": "Use your Passkey device",
+    "passkey_button": "Authenticate >"
   },
   "existing_session": {
     "title": "Existing session detected",
