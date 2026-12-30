@@ -2530,6 +2530,25 @@ async def test_tws_poll_clicks_passkey_after_the_device_list(
     assert _passkey_clicks(calls) == ["w1"]
 
 
+async def test_tws_poll_selects_the_device_after_the_passkey_click(
+    sock_path, event_sock_path, monkeypatch
+):
+    """The remembered Passkey screen comes first; the list opens when the user
+    leaves it to change device."""
+    calls: list[dict] = []
+    await _tws_screens_run(
+        sock_path,
+        event_sock_path,
+        monkeypatch,
+        _screens_responder(
+            calls, [_PASSKEY_SCREEN, _PASSKEY_SCREEN, _TWS_DEVICE_FRAME]
+        ),
+        second_factor_device="IB Key",
+    )
+    assert _passkey_clicks(calls) == ["w1"]
+    assert [c["item"] for c in calls if c["cmd"] == "select_list"] == ["IB Key"]
+
+
 async def test_tws_poll_ignores_a_hidden_passkey_screen(
     sock_path, event_sock_path, monkeypatch
 ):

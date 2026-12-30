@@ -396,9 +396,9 @@ class LoginManager:
     async def _poll_tws_2fa_frame(self) -> None:
         """Sets `MFA_IN_PROGRESS` while the login frame shows the 2FA heading,
         then keeps checking the frame for the device list and the Passkey
-        screen until the Passkey click ran: both can appear after the heading
-        (for example after `Change security device`), and the Passkey screen
-        after the list. Best effort: `state` is status only, so a failed check
+        screen until both were answered: they can appear after the heading and
+        in either order (`Change security device` leads from the Passkey screen
+        to the list). Best effort: `state` is status only, so a failed check
         ends the poll instead of the login."""
         label = self._labels.mfa.tws_frame_label
         while True:
@@ -408,7 +408,7 @@ class LoginManager:
             awaiting_screen = (
                 self.state is LoginState.MFA_IN_PROGRESS
                 and not self._config.read_only_login
-                and not self._passkey_click_done
+                and not (self._device_selection_done and self._passkey_click_done)
             )
             if self.state is not LoginState.LOGGING_IN and not awaiting_screen:
                 continue
