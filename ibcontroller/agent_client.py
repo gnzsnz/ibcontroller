@@ -129,12 +129,15 @@ class WindowInfo:
     """Identifies one window. `window_id` is the agent's opaque, per-window ID
     -- pass it back on any command that takes `window_id` to scope that
     command to this exact window instead of an agent-side search across every
-    open window. `visible` is set only on activation and deactivation events."""
+    open window. `visible` is set only on activation and deactivation events.
+    `dialog` tells a dialog from a frame or a popup; `None` if the agent did not
+    say."""
 
     class_: str
     title: str | None = None
     window_id: str | None = None
     visible: bool | None = None
+    dialog: bool | None = None
 
 
 converter.register_structure_hook(

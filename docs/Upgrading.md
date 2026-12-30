@@ -4,6 +4,10 @@
 
 No breaking changes.
 
+### Changed
+
+- Fewer `unhandled unprompted window` lines at `INFO`. Windows that every run shows (login, main window, splash, 2FA, Global Configuration) are now logged at `DEBUG`; an unknown dialog is still logged at `INFO`.
+
 ### Fixed
 
 - `password_expiry_warning = "on"` dismisses only the "Your password will expire in" notice. The expired and locked-out notices have the same title and were dismissed too; they now stay on screen.

@@ -387,7 +387,7 @@ async def test_existing_session_handled_by_watcher_while_login_still_waits(
         # not logged in -> ExistingSession scenario 3
         registry = _registry(lambda: False)
         watcher = asyncio.ensure_future(
-            watch_for_unprompted_windows(registry, dispatcher)
+            watch_for_unprompted_windows(registry, dispatcher, LABELS)
         )
         try:
             run_task = asyncio.ensure_future(manager.run(login_timeout=5.0))
@@ -437,7 +437,7 @@ async def test_login_failed_is_raised_by_the_watcher_not_by_run(
         manager = LoginManager(_config(), LABELS, dispatcher, restart_expected=False)
         registry = _registry(lambda: False)
         watcher = asyncio.ensure_future(
-            watch_for_unprompted_windows(registry, dispatcher)
+            watch_for_unprompted_windows(registry, dispatcher, LABELS)
         )
         run_task = asyncio.ensure_future(manager.run(login_timeout=5.0))
         try:
@@ -904,7 +904,7 @@ async def test_too_many_failed_attempts_dialog_triggers_retry_via_watcher(
             ]
         )
         watcher = asyncio.ensure_future(
-            watch_for_unprompted_windows(registry, dispatcher)
+            watch_for_unprompted_windows(registry, dispatcher, LABELS)
         )
         run_task = asyncio.ensure_future(manager.run(login_timeout=5.0))
         try:

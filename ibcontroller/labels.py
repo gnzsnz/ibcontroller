@@ -128,6 +128,9 @@ class LoginLabels:
     """Gateway only. Any of these menu items existing marks a frame as the
     main window, whose id then scopes menu navigation (IBC's
     `GatewayMainWindowFrameHandler` recognises it the same way)."""
+    password_notice_title: str
+    """Title of the notices about an expiring or expired password and a locked-out
+    user. They are frames; the title keeps their log line at INFO."""
 
 
 @attrs.define(frozen=True)
@@ -142,6 +145,8 @@ class MfaLabels:
     """Text shown when the 2FA window asks to pick a device (substring match)."""
     device_ok_button: str
     """Button that confirms the selected device."""
+    passkey_window_title: str
+    """Title of the window with the Passkey QR code, expected on a Passkey login."""
 
 
 @attrs.define(frozen=True)

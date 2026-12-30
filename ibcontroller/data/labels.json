@@ -11,14 +11,16 @@
     "password_field": "Password",
     "starting_application_title": "Starting application...",
     "tws_main_window_menu_item": "File/Lock Application",
-    "gateway_main_window_menu_items": ["Help/About Gateway", "Help/About IB Gateway"]
+    "gateway_main_window_menu_items": ["Help/About Gateway", "Help/About IB Gateway"],
+    "password_notice_title": "Password Notice"
   },
   "mfa": {
     "title": "Second Factor Authentication",
     "tws_frame_label": "SECOND FACTOR AUTHENTICATION",
     "read_only_button": "Enter Read Only",
     "device_prompt": "Select second factor device",
-    "device_ok_button": "OK"
+    "device_ok_button": "OK",
+    "passkey_window_title": "Passkey Authentication"
   },
   "existing_session": {
     "title": "Existing session detected",

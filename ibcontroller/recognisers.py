@@ -34,6 +34,7 @@ from ibcontroller.agent_client import (
     ElementNotFoundError,
     WindowEvent,
     WindowGoneError,
+    WindowInfo,
 )
 from ibcontroller.config import (
     Config,
@@ -53,6 +54,7 @@ from ibcontroller.labels import (
     TooManyFailedLoginAttemptsLabels,
     TradingLoginHandoffLabels,
     UnrecognizedCredentialsLabels,
+    label_matches,
     strip_html,
     text_matches,
     text_starts_with,
@@ -717,13 +719,32 @@ def build_default_registry(
     )
 
 
+def _unhandled_log_level(window: WindowInfo, labels: Labels) -> int:
+    """Level of the "unhandled unprompted window" line: INFO for a window worth a
+    look, DEBUG for one that every run shows. Unknown dialogs are INFO, frames and
+    popups DEBUG. Titles decide the exceptions: a password notice is a frame that
+    can report a lockout, while the 2FA, Passkey and Global Configuration dialogs
+    are expected."""
+    if label_matches(labels.login.password_notice_title, window.title):
+        return logging.INFO
+    if (
+        label_matches(labels.mfa.title, window.title)
+        or label_matches(labels.mfa.passkey_window_title, window.title)
+        or text_matches(labels.settings.dialog_title_marker, window.title or "")
+    ):
+        return logging.DEBUG
+    return logging.DEBUG if window.dialog is False else logging.INFO
+
+
 async def watch_for_unprompted_windows(
     registry: RecognizerRegistry,
     dispatcher: Dispatcher,
+    labels: Labels,
 ) -> None:
     """Runs for the agent's whole lifetime: watches `dispatcher.subscribe()`
     for `window_opened` events and routes each one through
-    `handle_window_opened`, logging any that go unhandled. A failed action on
+    `handle_window_opened`, logging any that go unhandled (`labels` decide at which
+    level, see `_unhandled_log_level`). A failed action on
     one window (`AgentClientError`) is logged and the watch continues; login
     outcome exceptions propagate. Meant to be
     started via `asyncio.create_task`, not awaited directly -- it never
@@ -743,7 +764,8 @@ async def watch_for_unprompted_windows(
                 )
                 continue
             if not handled:
-                logger.info(
+                logger.log(
+                    _unhandled_log_level(event.window, labels),
                     "unhandled unprompted window: %s %r",
                     event.window.class_,
                     event.window.title,

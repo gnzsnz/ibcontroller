@@ -48,6 +48,24 @@ from tests.fakes import FakeCommandServer, FakeEventServer
 pytestmark = pytest.mark.asyncio
 
 
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [({"dialog": True}, True), ({"dialog": False}, False), ({}, None)],
+)
+def test_window_info_dialog_is_optional(fields, expected):
+    message = {
+        "type": "event",
+        "seq": 1,
+        "kind": "window_opened",
+        "window": {"class": "c", **fields},
+    }
+
+    event = parse_event_message(message)
+
+    assert isinstance(event, WindowEvent)
+    assert event.window.dialog is expected
+
+
 # --- event reprs -------------------------------------------------------------------
 
 

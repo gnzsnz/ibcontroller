@@ -296,6 +296,10 @@ idempotently.
 | `overflow` | `{"type":"overflow","from_seq":N}`                       | The agent's queue dropped events. Never silent.                           |
 | `keepalive`| `{"type":"keepalive","ts":...}`                          | Every 30 s, to tell a quiet agent from a dead one.                        |
 
+A window is described by `class`, `title` and `window_id` (left out when there is none) and
+`dialog`: `true` for a dialog, `false` for a frame or a popup. Class names are obfuscated, so
+`dialog` is the only reliable way to tell them apart. Activation events add `visible`.
+
 ### L3 Agent client (`agent_client.py`)
 
 L3 is the Python mirror of L2's wire protocol. Each L2 command has one `Request` class, each L2 error
@@ -422,6 +426,10 @@ call each other.
     Session state below), never `LoginManager` itself.
   - A recogniser acts only on the window it matched (`window_id`). The dialogs registry never acts
     on a window with a visible credential field.
+  - A window that no recogniser handles is always logged as `unhandled unprompted window`; only the
+    level changes. Unknown dialogs are logged at INFO, frames and popups at DEBUG. Titles in
+    `labels.json` set the exceptions: `Password Notice` stays at INFO, and the 2FA, Passkey and
+    Global Configuration dialogs go to DEBUG. With no `dialog` field the line is INFO.
   - The registry dispatches to the first matching recogniser: login-outcome and exit progress
     recognisers, then one `DialogRecognizer` per entry of the bundled dialog catalog
     (`dialogs.py`, `data/catalog.toml`), then the other built-ins. A catalog entry cannot shadow

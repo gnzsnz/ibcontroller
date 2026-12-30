@@ -208,7 +208,13 @@ final class EventBridge {
         if (id != null) {
             info.put("window_id", id);
         }
+        info.put("dialog", isDialog(window.getClass()));
         return info;
+    }
+
+    /** Takes the class, not the window: a headless test cannot create a window. */
+    static boolean isDialog(Class<? extends Window> type) {
+        return Dialog.class.isAssignableFrom(type);
     }
 
     private static String titleOf(Window window) {
