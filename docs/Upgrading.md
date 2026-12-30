@@ -78,7 +78,7 @@ Left out of v0.2.0 on purpose:
 - The dialog `toggle` step and with it the `bid_ask_last_size_update` dialog (IBC's
   `AcceptBidAskLastSizeDisplayUpdateNotification`).
 - Settings that open a modal when set: `send_market_data_in_lots_us_stocks = true` and
-  `api_precautions_bypass_route_marketable_to_bbo = true` (`false` is safe).
+  `api_precautions_bypass_route_marketable_to_bbo = true` (`false` is safe). Fixed in v0.2.1.
 - The `close` step and the NSE compliance notice.
 - Lookup of a control by a named row.
 
@@ -89,7 +89,6 @@ below):
 | --- | --- |
 | `FIX`, `FIXLoginId`, `FIXPassword`, `TrustedTwsApiClientIPs` | FIX login is not supported. |
 | `AcceptBidAskLastSizeDisplayUpdateNotification` | Needs the dialog `toggle` step. |
-| `SendMarketDataInLotsForUSstocks` | Partial: `false` works, `true` opens a modal that blocks. |
 | `StoreSettingsOnServer`, `MinimizeMainWindow`, `ResetOrderIdsAtStart`, `ConfirmOrderIdReset`, `SaveTwsSettingsAt`, `IncludeStackTraceForExceptions` | Not implemented; low priority. |
 | `DismissNSEComplianceNotice` | Not planned. |
 | `CommandServerPort`, `ControlFrom`, `BindAddress` | Command server; not built. |

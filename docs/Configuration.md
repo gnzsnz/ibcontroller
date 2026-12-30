@@ -377,8 +377,7 @@ exit-progress dialogs.
 connection and too-many-attempts warnings) and the "Shutdown progress" / "Restart in
 progress" windows are always handled first. A catalog entry that matches one of them never
 runs, so a credential rejection still exits with code 77 and a restart is still recognised
-as one. Catalog entries run before the other built-in handlers (existing session, re-login,
-incoming API connections).
+as one. Catalog entries run before the other built-in handlers (existing session, re-login).
 
 ### Matching
 

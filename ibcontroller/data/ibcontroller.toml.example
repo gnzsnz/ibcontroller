@@ -236,8 +236,9 @@
 
 # API/Precautions, "Bypass ... for API orders": true bypasses the warning, false keeps
 # it. IBC: BypassOrderPrecautions, BypassBondWarning, BypassNegativeYieldToWorstConfirmation,
-# BypassCalledBondWarning, BypassSameActionPairTradeWarning, BypassPriceBasedVolatilityWarning,
-# BypassRedirectOrderWarning, BypassNoOverfillProtection.
+# BypassCalledBondWarning, BypassSameActionPairTradeWarning,
+# BypassPriceBasedVolatilityRiskWarning, BypassRedirectOrderWarning,
+# BypassNoOverfillProtectionPrecaution.
 # Default: not set
 # api_precautions_bypass_order_precautions = true
 # api_precautions_bypass_bond_warning = true
