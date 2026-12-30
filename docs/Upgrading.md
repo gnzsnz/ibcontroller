@@ -69,9 +69,7 @@ These entries ship working as designed from IBC's source, without a check agains
 | --- | --- |
 | `crypto_order_confirmation` | Dialog text from IBC's source; needs a cryptocurrency order to trigger it. |
 | `password_expiry_warning` | Dialog text from the Gateway and TWS program files; the notice cannot be triggered on the available accounts. |
-| `auto_restart_confirmation` | Dialog text from IBC's source; the popup was not seen on a live run. |
 | `blind_trading` | Dialog text from IBC's source; needs a paper order that raises the warning. |
-| `auto_logoff_time` | Not applied on a live run yet. Its mechanism is the same as `auto_restart_time`, which was. |
 
 ### Not in this release
 
@@ -128,7 +126,7 @@ variables only.
 | `SendMarketDataInLotsForUSstocks` | `send_market_data_in_lots_us_stocks` | Implemented. |
 | `TrustedTwsApiClientIPs` | none | Not implemented (FIX only). |
 | `ResetOrderIdsAtStart`, `ConfirmOrderIdReset` | none | Not implemented. |
-| `AutoLogoffTime` | `auto_logoff_time` | Implemented; unverified live. |
+| `AutoLogoffTime` | `auto_logoff_time` | Implemented. |
 | `AutoRestartTime` | `auto_restart_time` | Implemented. |
 | `ColdRestartTime` | `cold_restart_time` | Implemented. |
 | `ClosedownAt` | `closedown_at` | Implemented. |

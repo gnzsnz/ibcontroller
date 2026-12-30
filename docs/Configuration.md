@@ -323,8 +323,6 @@ value is left as it is in Gateway/TWS (leave-unchanged, as IBC's empty value).
   label, in the order they appear. The
   entry's value comes from `[ibkr]` like any other; a custom setting with no value
   is logged as a warning at startup and left untouched. A custom name cannot reuse a catalog name.
-- `auto_logoff_time` has not been applied on a live run yet. Its mechanism is the same as
-  `auto_restart_time`'s.
 - Settings that moved or were removed since v0.1.x: see [Upgrading](Upgrading.md).
 
 When no setting has a value (the default configuration), the Global Configuration dialog is
@@ -360,8 +358,8 @@ exit-progress dialogs.
 - Matching: see [Matching](#matching).
 - Candidate buttons are tried in order and the first one present is clicked.
 - An entry in a mode with no steps (`off`) leaves the dialog on screen for you.
-- `auto_restart_confirmation`, `blind_trading` and `crypto_order_confirmation` come from
-  IBC's source and have not been checked against a live window. The text of
+- `blind_trading` and `crypto_order_confirmation` come from IBC's source and have not been
+  checked against a live window. The text of
   `password_expiry_warning` comes from the Gateway and TWS program files; it has not been
   checked against a live window either.
 - `crypto_order_confirmation` takes the modes `manual`, `transmit` and `cancel`, not a
