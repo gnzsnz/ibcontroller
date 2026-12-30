@@ -25,11 +25,14 @@ import java.util.logging.Logger;
 import java.awt.Component;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
 import javax.swing.JList;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
+import javax.swing.JWindow;
 import javax.swing.SwingUtilities;
 
 /** Dependency-free unit tests for the agent; run with {@code make test}. */
@@ -48,6 +51,7 @@ public final class AgentTests {
         run("get_text with a stale window_id is window_gone", AgentTests::getTextStaleWindow);
         run("get_text without a target is bad_request", AgentTests::getTextBadRequest);
         run("activation events do not overflow", AgentTests::activationEventsDoNotOverflow);
+        run("only dialogs are reported as dialogs", AgentTests::onlyDialogsAreDialogs);
         run("event stream is hello, snapshot, then newer events", AgentTests::eventStreamOrder);
         run("labelMatches ignores case and surrounding whitespace", AgentTests::labelIgnoresCase);
         run("labelMatches is a whole-label match", AgentTests::labelWholeOnly);
@@ -393,6 +397,12 @@ public final class AgentTests {
         check(((Map<?, ?>) message.get("window")).containsKey("visible"), "no visible: " + message);
         check(!overflowed.get(), "queued observation set the overflow flag");
         queue.clear();
+    }
+
+    private static void onlyDialogsAreDialogs() {
+        check(EventBridge.isDialog(JDialog.class), "JDialog");
+        check(!EventBridge.isDialog(JFrame.class), "JFrame");
+        check(!EventBridge.isDialog(JWindow.class), "JWindow");
     }
 
     /** Events queued before a client attaches are superseded by its snapshot; later ones follow it. */

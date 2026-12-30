@@ -17,7 +17,7 @@ listener threads are owned by `logging_setup.py`, so nothing here ever
 blocks the event loop on a write.
 
 Event arrivals are also logged at DEBUG in the normal app log (one
-human-readable line per message, via `_describe_event`), independent of
+human-readable line per message, the message's `repr`), independent of
 trace mode.
 
 Configured credentials never reach this module as plaintext: `Config.userid`/
@@ -44,9 +44,6 @@ from ibcontroller.agent_client import (
     AgentClientError,
     AgentCommandConnection,
     AgentEventConnection,
-    AgentEventMessage,
-    Hello,
-    Keepalive,
     Overflow,
     ProtocolError,
     Request,
@@ -76,31 +73,6 @@ def _safe_unstructure(value: object) -> object:
 # Event kinds that are traced and logged but never tracked or sent to
 # `_window_events`; only `subscribe(observations=True)` subscribers see them.
 _OBSERVATION_KINDS = frozenset({"window_activated", "window_deactivated"})
-
-
-def _describe_event(msg: AgentEventMessage) -> str:
-    """Returns one human-readable line describing `msg`, for the DEBUG app
-    log (`_event_reader`). The raw JSON of the same message still lives in
-    the trace file when tracing is enabled. Event content is window metadata
-    only (class/title/window_id/seq), never field values, so it's always
-    safe to log."""
-    if isinstance(msg, Hello):
-        return f"event: hello protocol_version={msg.protocol_version}"
-    if isinstance(msg, Snapshot):
-        return f"event: snapshot windows={len(msg.windows)}"
-    if isinstance(msg, WindowEvent):
-        win = msg.window
-        title = f" title={win.title!r}" if win.title else ""
-        wid = f" window_id={win.window_id}" if win.window_id else ""
-        visible = f" visible={win.visible}" if win.visible is not None else ""
-        return (
-            f"event: {msg.kind} class={win.class_}{title}{wid}{visible} seq={msg.seq}"
-        )
-    if isinstance(msg, Overflow):
-        return f"event: overflow from_seq={msg.from_seq}"
-    if isinstance(msg, Keepalive):
-        return f"event: keepalive ts={msg.ts}"
-    return f"event: {type(msg).__name__}"
 
 
 class Subscription:
@@ -303,8 +275,7 @@ class Dispatcher:
         the task ending is the correct signal for whatever supervises this
         instance to notice and act on."""
         async for msg in self._event_conn.messages():
-            if logger.isEnabledFor(logging.DEBUG):
-                logger.debug("%s", _describe_event(msg))
+            logger.debug("event: %r", msg)
             if self._trace_enabled:
                 self._trace_event(
                     {"class": type(msg).__name__, **_safe_unstructure(msg)}  # type: ignore[dict-item]

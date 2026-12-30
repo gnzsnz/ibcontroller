@@ -164,6 +164,44 @@ def test_simple_dialog_matches_a_phrase_spanning_an_html_tag():
     assert recognizer.recognises(_event("IBKR Gateway"), [_component(text=markup)])
 
 
+@pytest.mark.parametrize(
+    ("text", "matches"),
+    [
+        (
+            "<html>Your password will expire in <b>5</b> day(s).<br><br>You may "
+            "change your password at any time by proceeding to "
+            "<a href='#change_pass'>Account Management</a>.</html>",
+            True,
+        ),
+        (
+            "<html>Your password has expired and must be reset.<br><br>In order to "
+            "change your password please login to <a href='#change_pass'>Account "
+            "Management</a> with your old password.</html>",
+            False,
+        ),
+        (
+            "<html>Login failed - You have been locked out due to an excessive "
+            "number of failed login attempts.<br><br>Contact "
+            "<a href='#contact_cs'>Customer Service</a> to reset your "
+            "password.</html>",
+            False,
+        ),
+    ],
+    ids=["will-expire", "expired", "locked-out"],
+)
+def test_password_expiry_warning_matches_only_the_will_expire_notice(text, matches):
+    """The three notices share the title "Password Notice": dismissing the other
+    two would hide a login failure from the user."""
+    entry = next(e for e in CATALOG.dialog if e.name == "password_expiry_warning")
+    recognizer = DialogRecognizer(entry, "on")
+
+    recognised = recognizer.recognises(
+        _event("Password Notice"), [_component(text=text)]
+    )
+
+    assert recognised is matches
+
+
 def test_simple_dialog_matches_a_phrase_holding_an_html_entity():
     """From a live 2FA dialog dump: the pane holds `&quot;` where the screen
     shows a quote, and a `<br>` mid-sentence."""
@@ -1239,11 +1277,12 @@ async def test_handle_window_opened_treats_a_vanished_window_as_unhandled(
 
 
 async def test_watch_for_unprompted_windows_dispatches_a_window_that_arrives_late(
-    sock_path, event_sock_path
+    sock_path, event_sock_path, caplog
 ):
     """The real scenario this function exists for: a pop-up that
     opens *after* Login's own active sequence has already finished watching.
     Confirms the background watcher still catches and dismisses it."""
+    caplog.set_level(logging.DEBUG, logger="ibcontroller.recognisers")
     calls = []
 
     def responder(request):
@@ -1270,7 +1309,7 @@ async def test_watch_for_unprompted_windows_dispatches_a_window_that_arrives_lat
                 [_catalog_recognizer("non_brokerage_account")]
             )
             watcher = asyncio.ensure_future(
-                watch_for_unprompted_windows(registry, dispatcher)
+                watch_for_unprompted_windows(registry, dispatcher, LABELS)
             )
             await asyncio.sleep(0.05)  # let the watcher connect its listener
             dispatcher._window_events.emit(_event("Warning"))
@@ -1283,6 +1322,7 @@ async def test_watch_for_unprompted_windows_dispatches_a_window_that_arrives_lat
 
     assert "dump" in calls
     assert "click" in calls
+    assert not any("unhandled unprompted" in message for message in caplog.messages)
 
 
 @pytest.mark.parametrize("error", ["window_gone", "not_found"])
@@ -1320,7 +1360,7 @@ async def test_watch_for_unprompted_windows_survives_a_failed_action(
                 [_catalog_recognizer("non_brokerage_account")]
             )
             watcher = asyncio.ensure_future(
-                watch_for_unprompted_windows(registry, dispatcher)
+                watch_for_unprompted_windows(registry, dispatcher, LABELS)
             )
             await asyncio.sleep(0.05)
             with caplog.at_level(logging.WARNING, logger="ibcontroller.recognisers"):
@@ -1367,7 +1407,7 @@ async def test_watch_for_unprompted_windows_propagates_a_login_outcome(
                 [GatewayConnectionFailedRecognizer(LABELS.gateway_connection_failed)]
             )
             watcher = asyncio.ensure_future(
-                watch_for_unprompted_windows(registry, dispatcher)
+                watch_for_unprompted_windows(registry, dispatcher, LABELS)
             )
             await asyncio.sleep(0.05)
             dispatcher._window_events.emit(_event("Gateway", "w1"))
@@ -1375,6 +1415,48 @@ async def test_watch_for_unprompted_windows_propagates_a_login_outcome(
                 await asyncio.wait_for(watcher, timeout=2.0)
         finally:
             await dispatcher.stop()
+
+
+@pytest.mark.parametrize(
+    ("title", "dialog", "level"),
+    [
+        ("Password Notice", False, logging.INFO),
+        ("Second Factor Authentication", True, logging.DEBUG),
+        ("Trader Workstation Configuration", True, logging.DEBUG),
+        ("Passkey Authentication", True, logging.DEBUG),
+        ("Something new", True, logging.INFO),
+        ("IBKR Gateway", True, logging.INFO),  # a message dialog shares this title
+        ("Something new", None, logging.INFO),
+        ("IBKR Gateway", False, logging.DEBUG),
+        (None, False, logging.DEBUG),
+    ],
+)
+async def test_unhandled_window_log_level(
+    sock_path, event_sock_path, caplog, title, dialog, level
+):
+    """Expected windows are logged at DEBUG, so that an unknown dialog stands out."""
+    window = WindowInfo(class_="x", title=title, window_id="w1", dialog=dialog)
+    async with (
+        FakeCommandServer(sock_path, lambda _req: {"ok": True, "components": []}),
+        FakeEventServer(event_sock_path, []),
+    ):
+        dispatcher = await _start(sock_path, event_sock_path)
+        watcher = asyncio.ensure_future(
+            watch_for_unprompted_windows(RecognizerRegistry([]), dispatcher, LABELS)
+        )
+        try:
+            with caplog.at_level(logging.DEBUG, logger="ibcontroller.recognisers"):
+                await asyncio.sleep(0.05)
+                dispatcher._window_events.emit(
+                    WindowEvent(seq=1, kind="window_opened", window=window)
+                )
+                await asyncio.sleep(0.1)
+        finally:
+            watcher.cancel()
+            await dispatcher.stop()
+
+    unhandled = [r for r in caplog.records if "unhandled unprompted" in r.getMessage()]
+    assert [r.levelno for r in unhandled] == [level]
 
 
 # --- TooManyFailedLoginAttemptsRecognizer / _parse_wait_seconds --------------

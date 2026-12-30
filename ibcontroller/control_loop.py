@@ -642,7 +642,7 @@ async def _run_one_cycle(  # noqa: PLR0913, PLR0915
 
     registry.handled += note_exit_kind
     watcher = asyncio.ensure_future(
-        watch_for_unprompted_windows(registry, launched.dispatcher)
+        watch_for_unprompted_windows(registry, launched.dispatcher, labels)
     )
     diagnostics_watcher = asyncio.ensure_future(
         watch_for_diagnostics(

@@ -387,7 +387,7 @@ async def test_existing_session_handled_by_watcher_while_login_still_waits(
         # not logged in -> ExistingSession scenario 3
         registry = _registry(lambda: False)
         watcher = asyncio.ensure_future(
-            watch_for_unprompted_windows(registry, dispatcher)
+            watch_for_unprompted_windows(registry, dispatcher, LABELS)
         )
         try:
             run_task = asyncio.ensure_future(manager.run(login_timeout=5.0))
@@ -437,7 +437,7 @@ async def test_login_failed_is_raised_by_the_watcher_not_by_run(
         manager = LoginManager(_config(), LABELS, dispatcher, restart_expected=False)
         registry = _registry(lambda: False)
         watcher = asyncio.ensure_future(
-            watch_for_unprompted_windows(registry, dispatcher)
+            watch_for_unprompted_windows(registry, dispatcher, LABELS)
         )
         run_task = asyncio.ensure_future(manager.run(login_timeout=5.0))
         try:
@@ -904,7 +904,7 @@ async def test_too_many_failed_attempts_dialog_triggers_retry_via_watcher(
             ]
         )
         watcher = asyncio.ensure_future(
-            watch_for_unprompted_windows(registry, dispatcher)
+            watch_for_unprompted_windows(registry, dispatcher, LABELS)
         )
         run_task = asyncio.ensure_future(manager.run(login_timeout=5.0))
         try:
@@ -2056,8 +2056,12 @@ async def test_gateway_main_window_title_ignores_case(sock_path, event_sock_path
 
 
 _DEVICE_COMPONENTS = [
-    {"class": "javax.swing.JTextArea", "text": "Select second factor device"},
-    {"class": "javax.swing.JList"},
+    {
+        "class": "javax.swing.JTextArea",
+        "text": "Select second factor device",
+        "showing": True,
+    },
+    {"class": "javax.swing.JList", "showing": True},
 ]
 
 
@@ -2340,3 +2344,346 @@ async def test_device_selection_runs_again_after_relogin(sock_path, event_sock_p
         finally:
             await dispatcher.stop()
     assert manager._device_selection_done is False
+
+
+_PASSKEY_SCREEN = [
+    {"class": "j", "accessible_name": "Second Factor Authentication", "showing": True},
+    {"class": "j", "accessible_name": "Use your Passkey device", "showing": True},
+    {"class": "j", "accessible_name": "Authenticate > ", "showing": True},
+]
+_QR_WINDOW = ("javax.swing.JDialog", "Passkey Authentication", "w-qr")
+
+
+def _screens_responder(calls: list[dict], screens: list[list[dict]], click_error=None):
+    """Each `dump` answers the next of `screens`, and the last one from then on;
+    a click on the Passkey button fails with `click_error`, if given."""
+    dumps = 0
+
+    def responder(request):
+        nonlocal dumps
+        calls.append(request)
+        cmd = request.get("cmd")
+        if cmd == "dump":
+            dumps += 1
+            screen = screens[min(dumps, len(screens)) - 1]
+            return {"ok": True, "components": screen}
+        if (
+            cmd == "click"
+            and request.get("target") == "Authenticate >"
+            and click_error is not None
+        ):
+            return {"ok": False, "error": click_error, "detail": "x"}
+        if cmd == "click" and request.get("target") == "Enter Read Only":
+            return {"ok": False, "error": "not_found", "detail": "x"}
+        if cmd == "menu_item_exists":
+            return {"ok": True, "exists": True, "enabled": True}
+        return {"ok": True}
+
+    return responder
+
+
+def _passkey_clicks(calls: list[dict]) -> list[str]:
+    return [
+        c["window_id"]
+        for c in calls
+        if c["cmd"] == "click" and c["target"] == "Authenticate >"
+    ]
+
+
+async def _tws_screens_run(
+    sock_path, event_sock_path, monkeypatch, responder, **config
+) -> LoginManager:
+    """A TWS live login that polls the login frame for a while before the main
+    window opens."""
+    monkeypatch.setattr("ibcontroller.login._TWS_2FA_POLL_SECONDS", 0.01)
+    async with (
+        FakeCommandServer(sock_path, responder),
+        FakeEventServer(event_sock_path, []),
+    ):
+        dispatcher = await _start(sock_path, event_sock_path)
+        manager = LoginManager(
+            _config(program=Program.TWS, trading_mode=TradingMode.LIVE, **config),
+            LABELS,
+            dispatcher,
+            restart_expected=False,
+        )
+        try:
+            task = asyncio.ensure_future(manager.run(login_timeout=5.0))
+            await _feed(
+                dispatcher,
+                [_window_event(1, "window_opened", _TWS_LOGIN_CLASS, _TWS_TITLE, "w1")],
+            )
+            await asyncio.sleep(0.3)
+            assert manager.state is LoginState.MFA_IN_PROGRESS
+            dispatcher._window_events.emit(
+                _window_event(2, "window_opened", _TWS_MAIN_CLASS, _TWS_TITLE, "w-main")
+            )
+            await asyncio.wait_for(task, timeout=2.0)
+        finally:
+            await dispatcher.stop()
+    return manager
+
+
+@pytest.mark.parametrize(
+    "config",
+    [{}, {"second_factor_device": "IB Key"}, {"read_only_login": True}],
+    ids=["default", "other-device", "read-only-has-no-effect-on-gateway"],
+)
+async def test_gateway_clicks_the_passkey_button_once(
+    sock_path, event_sock_path, config
+):
+    calls: list[dict] = []
+    manager = await _gateway_device_run(
+        sock_path,
+        event_sock_path,
+        _screens_responder(calls, [_PASSKEY_SCREEN]),
+        **config,
+    )
+    assert _passkey_clicks(calls) == ["w-mfa"]
+    assert manager.state is LoginState.LOGGED_IN
+
+
+@pytest.mark.parametrize("error", ["not_found", "window_gone", "agent_error"])
+async def test_gateway_failed_passkey_click_is_logged_and_login_goes_on(
+    sock_path, event_sock_path, caplog, error
+):
+    calls: list[dict] = []
+    manager = await _gateway_device_run(
+        sock_path,
+        event_sock_path,
+        _screens_responder(calls, [_PASSKEY_SCREEN], click_error=error),
+    )
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert any("could not start the Passkey" in m for m in errors)
+    assert _passkey_clicks(calls) == ["w-mfa"]
+    assert manager.state is LoginState.LOGGED_IN
+
+
+async def test_gateway_passkey_qr_window_does_not_end_the_2fa_wait(
+    sock_path, event_sock_path, monkeypatch
+):
+    """The 2FA wait ends with the 2FA window, not with the QR window over it."""
+    closed: list[bool] = []
+
+    async def after_mfa_closed(_self):
+        closed.append(True)
+
+    monkeypatch.setattr(LoginManager, "_after_mfa_closed", after_mfa_closed)
+    async with (
+        FakeCommandServer(sock_path, _screens_responder([], [_PASSKEY_SCREEN])),
+        FakeEventServer(event_sock_path, []),
+    ):
+        dispatcher = await _start(sock_path, event_sock_path)
+        manager = LoginManager(_config(), LABELS, dispatcher, restart_expected=False)
+        try:
+            task = asyncio.ensure_future(manager.run(login_timeout=5.0))
+            await _feed(
+                dispatcher,
+                [
+                    _window_event(1, "window_opened", "ibgateway.ax", "IBKR Gateway"),
+                    _window_event(2, "window_opened", _MFA_CLASS, _MFA_TITLE, "w-mfa"),
+                    _window_event(3, "window_opened", *_QR_WINDOW),
+                    _window_event(4, "window_closed", *_QR_WINDOW),
+                ],
+            )
+            await asyncio.sleep(0.1)
+            assert closed == []
+            assert manager.state is LoginState.MFA_IN_PROGRESS
+            await _feed(
+                dispatcher,
+                [
+                    _window_event(5, "window_closed", _MFA_CLASS, _MFA_TITLE, "w-mfa"),
+                    _splash_closed_event(6),
+                ],
+            )
+            await asyncio.wait_for(task, timeout=2.0)
+        finally:
+            await dispatcher.stop()
+    assert closed == [True]
+    assert manager.state is LoginState.LOGGED_IN
+
+
+async def test_tws_poll_clicks_the_passkey_button_once(
+    sock_path, event_sock_path, monkeypatch
+):
+    calls: list[dict] = []
+    await _tws_screens_run(
+        sock_path,
+        event_sock_path,
+        monkeypatch,
+        _screens_responder(calls, [_PASSKEY_SCREEN]),
+    )
+    assert _passkey_clicks(calls) == ["w1"]
+
+
+async def test_tws_poll_clicks_passkey_after_the_device_list(
+    sock_path, event_sock_path, monkeypatch
+):
+    """The Passkey screen replaces the list in the same frame, with no event."""
+    calls: list[dict] = []
+    await _tws_screens_run(
+        sock_path,
+        event_sock_path,
+        monkeypatch,
+        _screens_responder(
+            calls, [_TWS_DEVICE_FRAME, _TWS_DEVICE_FRAME, _PASSKEY_SCREEN]
+        ),
+        second_factor_device="Passkey",
+    )
+    assert [c["item"] for c in calls if c["cmd"] == "select_list"] == ["Passkey"]
+    assert _passkey_clicks(calls) == ["w1"]
+
+
+async def test_tws_poll_selects_the_device_after_the_passkey_click(
+    sock_path, event_sock_path, monkeypatch
+):
+    """The remembered Passkey screen comes first; the list opens when the user
+    leaves it to change device."""
+    calls: list[dict] = []
+    await _tws_screens_run(
+        sock_path,
+        event_sock_path,
+        monkeypatch,
+        _screens_responder(
+            calls, [_PASSKEY_SCREEN, _PASSKEY_SCREEN, _TWS_DEVICE_FRAME]
+        ),
+        second_factor_device="IB Key",
+    )
+    assert _passkey_clicks(calls) == ["w1"]
+    assert [c["item"] for c in calls if c["cmd"] == "select_list"] == ["IB Key"]
+
+
+async def test_tws_poll_ignores_a_hidden_passkey_screen(
+    sock_path, event_sock_path, monkeypatch
+):
+    calls: list[dict] = []
+    hidden = [{**c, "showing": False} for c in _PASSKEY_SCREEN[1:]]
+    await _tws_screens_run(
+        sock_path,
+        event_sock_path,
+        monkeypatch,
+        _screens_responder(calls, [[_PASSKEY_SCREEN[0], *hidden]]),
+    )
+    assert _passkey_clicks(calls) == []
+
+
+async def test_tws_read_only_login_never_clicks_the_passkey_button(
+    sock_path, event_sock_path, monkeypatch, caplog
+):
+    """The Passkey screen has no read-only button; a click on the Passkey button
+    would start a full trading login instead."""
+    calls: list[dict] = []
+    await _tws_screens_run(
+        sock_path,
+        event_sock_path,
+        monkeypatch,
+        _screens_responder(calls, [_PASSKEY_SCREEN]),
+        read_only_login=True,
+    )
+    assert "could not initiate read-only login" in caplog.text
+    assert _passkey_clicks(calls) == []
+
+
+async def test_passkey_click_runs_again_after_relogin(sock_path, event_sock_path):
+    async with (
+        FakeCommandServer(sock_path, _screens_responder([], [_PASSKEY_SCREEN])),
+        FakeEventServer(event_sock_path, []),
+    ):
+        dispatcher = await _start(sock_path, event_sock_path)
+        manager = LoginManager(_config(), LABELS, dispatcher, restart_expected=False)
+        manager._login_frame_window_id = "w1"
+        manager._passkey_click_done = True
+        try:
+            await manager._fill_credentials_and_submit()
+        finally:
+            await dispatcher.stop()
+    assert manager._passkey_click_done is False
+
+
+_OTHER_SCREEN = [
+    {"class": "j", "accessible_name": "Authenticating...", "showing": True}
+]
+
+
+@pytest.mark.parametrize("screen", [_PASSKEY_SCREEN, _DEVICE_COMPONENTS])
+async def test_gateway_answers_every_2fa_window_of_one_login(
+    sock_path, event_sock_path, screen
+):
+    """IB can close a 2FA window and open another with no new credentials (after
+    "Re-login is required", or an unanswered window)."""
+    calls: list[dict] = []
+    async with (
+        FakeCommandServer(sock_path, _screens_responder(calls, [screen])),
+        FakeEventServer(event_sock_path, []),
+    ):
+        dispatcher = await _start(sock_path, event_sock_path)
+        manager = LoginManager(
+            _config(second_factor_device="Passkey"),
+            LABELS,
+            dispatcher,
+            restart_expected=False,
+        )
+        try:
+            task = asyncio.ensure_future(manager.run(login_timeout=5.0))
+            await _feed(
+                dispatcher,
+                [
+                    _window_event(1, "window_opened", "ibgateway.ax", "IBKR Gateway"),
+                    _window_event(2, "window_opened", _MFA_CLASS, _MFA_TITLE, "w-1"),
+                    _window_event(3, "window_closed", _MFA_CLASS, _MFA_TITLE, "w-1"),
+                    _window_event(4, "window_opened", _MFA_CLASS, _MFA_TITLE, "w-2"),
+                    _window_event(5, "window_closed", _MFA_CLASS, _MFA_TITLE, "w-2"),
+                    _splash_closed_event(6),
+                ],
+            )
+            await asyncio.wait_for(task, timeout=5.0)
+        finally:
+            await dispatcher.stop()
+    answered = (
+        _passkey_clicks(calls)
+        if screen is _PASSKEY_SCREEN
+        else [c["window_id"] for c in calls if c["cmd"] == "select_list"]
+    )
+    assert answered == ["w-1", "w-2"]
+
+
+async def test_tws_poll_answers_a_2fa_screen_again_when_it_comes_back(
+    sock_path, event_sock_path, monkeypatch
+):
+    """TWS shows every 2FA screen in the login frame, so a screen counts as new
+    once another one was seen in between."""
+    calls: list[dict] = []
+    await _tws_screens_run(
+        sock_path,
+        event_sock_path,
+        monkeypatch,
+        _screens_responder(
+            calls,
+            [
+                _TWS_DEVICE_FRAME,
+                _PASSKEY_SCREEN,
+                _PASSKEY_SCREEN,  # still up behind the QR window, or after its cancel
+                _OTHER_SCREEN,
+                _TWS_DEVICE_FRAME,
+                _PASSKEY_SCREEN,
+            ],
+        ),
+        second_factor_device="Passkey",
+    )
+    assert [c["item"] for c in calls if c["cmd"] == "select_list"] == ["Passkey"] * 2
+    assert _passkey_clicks(calls) == ["w1", "w1"]
+
+
+async def test_tws_poll_ignores_a_hidden_device_list(
+    sock_path, event_sock_path, monkeypatch
+):
+    calls: list[dict] = []
+    hidden = [{**c, "showing": False} for c in _DEVICE_COMPONENTS]
+    await _tws_screens_run(
+        sock_path,
+        event_sock_path,
+        monkeypatch,
+        _screens_responder(calls, [[_PASSKEY_SCREEN[0], *hidden]]),
+        second_factor_device="IB Key",
+    )
+    assert not [c for c in calls if c["cmd"] == "select_list"]

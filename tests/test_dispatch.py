@@ -17,6 +17,7 @@ from ibcontroller.agent_client import (
     Click,
     ElementNotFoundError,
     GetText,
+    Keepalive,
     Ping,
     PingResult,
     ProtocolError,
@@ -536,7 +537,7 @@ async def test_trace_payloads_not_built_when_tracing_is_off(
 
     monkeypatch.setattr(Request, "trace", boom)
     monkeypatch.setattr(dispatch, "_safe_unstructure", boom)
-    monkeypatch.setattr(dispatch, "_describe_event", boom)
+    monkeypatch.setattr(Keepalive, "__repr__", boom)
 
     async with (
         FakeCommandServer(sock_path, lambda _req: {"ok": True}),

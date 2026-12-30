@@ -129,12 +129,15 @@ class WindowInfo:
     """Identifies one window. `window_id` is the agent's opaque, per-window ID
     -- pass it back on any command that takes `window_id` to scope that
     command to this exact window instead of an agent-side search across every
-    open window. `visible` is set only on activation and deactivation events."""
+    open window. `visible` is set only on activation and deactivation events.
+    `dialog` tells a dialog from a frame or a popup; `None` if the agent did not
+    say."""
 
     class_: str
     title: str | None = None
     window_id: str | None = None
     visible: bool | None = None
+    dialog: bool | None = None
 
 
 converter.register_structure_hook(
@@ -147,14 +150,24 @@ converter.register_structure_hook(
 )
 
 
+# Each event class writes its own `__repr__`, the text of the DEBUG log line: attrs
+# would replace one inherited from a base class. Window metadata only, no field values.
+
+
 @attrs.define(frozen=True)
 class Hello:
     protocol_version: int
+
+    def __repr__(self) -> str:
+        return f"hello protocol_version={self.protocol_version}"
 
 
 @attrs.define(frozen=True)
 class Snapshot:
     windows: list[WindowInfo]
+
+    def __repr__(self) -> str:
+        return f"snapshot windows={len(self.windows)}"
 
 
 @attrs.define(frozen=True)
@@ -167,15 +180,28 @@ class WindowEvent:
     kind: str
     window: WindowInfo
 
+    def __repr__(self) -> str:
+        win = self.window
+        title = f" title={win.title!r}" if win.title else ""
+        wid = f" window_id={win.window_id}" if win.window_id else ""
+        visible = f" visible={win.visible}" if win.visible is not None else ""
+        return f"{self.kind} class={win.class_}{title}{wid}{visible} seq={self.seq}"
+
 
 @attrs.define(frozen=True)
 class Overflow:
     from_seq: int
 
+    def __repr__(self) -> str:
+        return f"overflow from_seq={self.from_seq}"
+
 
 @attrs.define(frozen=True)
 class Keepalive:
     ts: int
+
+    def __repr__(self) -> str:
+        return f"keepalive ts={self.ts}"
 
 
 AgentEventMessage = Hello | Snapshot | WindowEvent | Overflow | Keepalive

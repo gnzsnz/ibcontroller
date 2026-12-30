@@ -28,6 +28,10 @@ def test_bundled_default_loads_and_structures():
     assert labels.mfa.read_only_button == "Enter Read Only"
     assert labels.mfa.device_prompt == "Select second factor device"
     assert labels.mfa.device_ok_button == "OK"
+    assert labels.mfa.passkey_window_title == "Passkey Authentication"
+    assert labels.mfa.passkey_prompt == "Use your Passkey device"
+    assert labels.mfa.passkey_button == "Authenticate >"
+    assert labels.login.password_notice_title == "Password Notice"  # nosec B105
     assert labels.existing_session.title == "Existing session detected"
     assert labels.login_failed.title == "Login failed"
     assert labels.login_error.title == "Login Error"

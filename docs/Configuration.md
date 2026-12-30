@@ -101,14 +101,24 @@ Settings related to TWS/ibgateway.
 | TOML key | Env var | Description | Default |
 | --- | --- | --- | --- |
 | `trading_mode` | `IBC_TRADING_MODE` | `"live"` or `"paper"`; which account to authenticate as | `"paper"` |
-| `read_only_login` | `IBC_READ_ONLY_LOGIN` | TWS only (Gateway logs a warning and logs in normally). Clicks "Enter Read Only" on the 2FA frame instead of waiting for the push; no effect without 2FA (paper) | `false` |
-| `second_factor_device` | `IBC_SECOND_FACTOR_DEVICE` | Name of the 2FA device to pick when the second factor window lists several (ignores case) -- see below | `None` |
+| `read_only_login` | `IBC_READ_ONLY_LOGIN` | TWS only (Gateway logs a warning and logs in normally). Clicks "Enter Read Only" on the 2FA frame instead of waiting for the push; no effect without 2FA (paper). Not possible when TWS opens on the Passkey screen, which has no such button: an error is logged and the window is left to you | `false` |
+| `second_factor_device` | `IBC_SECOND_FACTOR_DEVICE` | Name of the 2FA device to pick when the second factor window lists several, e.g. `"IB Key"` or `"Passkey"` (ignores case) -- see below | `None` |
 | `existing_session_action` | `IBC_EXISTING_SESSION_ACTION` | What to do when an existing session is detected -- see below | `"manual"` |
 | `time_zone` | `IBC_TIME_ZONE` | IANA zone name, e.g. `"Europe/Zurich"`, written to `jts.ini`'s `TimeZone` -- see below | auto-detected |
 
 ### Second factor device
 
 When the second factor window shows "Select second factor device", the list entry equal to `second_factor_device` (ignoring case) is selected and `OK` is clicked. With the field unset, an error is logged and the window is left to you.
+
+With the field set, the list is answered every time it opens, also when you open it yourself with `Change security device`. To use another device, change or unset the field first.
+
+IBKR remembers the last device used and then opens its screen directly, without the list.
+
+### Passkey
+
+When the second factor screen says "Use your Passkey device", login clicks `Authenticate >` once each time the screen appears, on Gateway and TWS. There is no setting for it. You then answer the Passkey check yourself: scan the QR code with your phone or use your FIDO key. ibcontroller never holds a passkey. If the click fails, an error is logged and the window is left to you.
+
+With `read_only_login` on TWS, login does not click: it would start a full trading login.
 
 ### Existing Session Detected Action
 
@@ -341,7 +351,7 @@ exit-progress dialogs.
 | --- | --- | --- | --- |
 | `non_brokerage_account` | on | text "This is not a brokerage account" | clicks "I understand and accept" |
 | `auto_restart_confirmation` | on | text "trading platform restart automatically" | clicks "OK" |
-| `password_expiry_warning` | off | title "Password Notice" | clicks "OK" |
+| `password_expiry_warning` | off | title "Password Notice" with text "Your password will expire in" | clicks "OK"; the expired and locked-out notices have the same title and stay on screen |
 | `blind_trading` | off | "Order Preview" with "blind trading", or the confirmation text | clicks "Override and Transmit", else "Yes" |
 | `accept_incoming_connections` | manual | text "Accept incoming connection" (shown when an untrusted API client connects) | `accept` clicks "OK", else "Yes"; `reject` clicks "No"; `manual` leaves it to you |
 | `crypto_order_confirmation` | manual | title "Cryptocurrency order confirmation" (shown when a cryptocurrency order is placed) | `transmit` clicks "Transmit" (the order is placed with no check by you); `cancel` clicks "Cancel" (the order is dropped); `manual` leaves it to you |
@@ -350,9 +360,10 @@ exit-progress dialogs.
 - Matching: see [Matching](#matching).
 - Candidate buttons are tried in order and the first one present is clicked.
 - An entry in a mode with no steps (`off`) leaves the dialog on screen for you.
-- `auto_restart_confirmation`, `password_expiry_warning`, `blind_trading`,
-  `accept_incoming_connections` and `crypto_order_confirmation` come from IBC's source and
-  have not been checked against a live window.
+- `auto_restart_confirmation`, `blind_trading`, `accept_incoming_connections` and
+  `crypto_order_confirmation` come from IBC's source and have not been checked against a
+  live window. The text of `password_expiry_warning` comes from the Gateway and TWS program
+  files; it has not been checked against a live window either.
 - `crypto_order_confirmation` takes the modes `manual`, `transmit` and `cancel`, not a
   boolean. `transmit` places every cryptocurrency order without asking you.
 - `accept_incoming_connections` takes the modes `manual`, `accept` and `reject`, not a

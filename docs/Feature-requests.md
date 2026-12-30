@@ -51,7 +51,8 @@ cannot have the same key or table twice.
 2. Start ibcontroller and do what makes the window appear.
 3. Look in `ibcontroller-{instance}.log` for `diagnostic dump`. The line after it has the
    window's class and title, and the lines below list its controls. A dialog that
-   ibcontroller does not handle may also have an `unhandled unprompted window` line.
+   ibcontroller does not handle may also have an `unhandled unprompted window` line. For a
+   window that is not a dialog, that line appears only with `IBC_LOG_LEVEL=debug`.
 4. Turn the diagnostics off: remove the settings from step 1, or put back your previous
    values, and restart ibcontroller.
 

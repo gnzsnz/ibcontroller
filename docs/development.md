@@ -296,6 +296,10 @@ idempotently.
 | `overflow` | `{"type":"overflow","from_seq":N}`                       | The agent's queue dropped events. Never silent.                           |
 | `keepalive`| `{"type":"keepalive","ts":...}`                          | Every 30 s, to tell a quiet agent from a dead one.                        |
 
+A window is described by `class`, `title` and `window_id` (left out when there is none) and
+`dialog`: `true` for a dialog, `false` for a frame or a popup. Class names are obfuscated, so
+`dialog` is the only reliable way to tell them apart. Activation events add `visible`.
+
 ### L3 Agent client (`agent_client.py`)
 
 L3 is the Python mirror of L2's wire protocol. Each L2 command has one `Request` class, each L2 error
@@ -414,6 +418,13 @@ call each other.
   - When the 2FA window lists devices (the `mfa.device_prompt` label), Login selects the
     `second_factor_device` entry and clicks `mfa.device_ok_button`. Every failure is logged and the
     window is left to the user; `read_only_login` on TWS wins over the selection.
+  - When the 2FA screen shows `mfa.passkey_prompt`, Login clicks `mfa.passkey_button`, whatever
+    `second_factor_device` says: the screen cannot progress without the click. The normal 2FA wait
+    then covers the Passkey check, which the user or a FIDO key answers. A failed click is logged and
+    the window is left to the user. `read_only_login` on TWS wins: no click.
+  - Both steps run once each time their screen appears, not once per login: IB can show a 2FA screen
+    again with no new credentials, for example after "Re-login is required". On Gateway every 2FA
+    window is a new screen. On TWS a screen is new once the poll saw the login frame without it.
   - Domains do not call each other; L6 wires them together. L6 builds the registry
     (`build_default_registry`) and runs the settings sequence (`apply_declarative_settings`), one
     call per domain. A step that belongs to another domain (the diagnostic settings sweep) is
@@ -422,6 +433,10 @@ call each other.
     Session state below), never `LoginManager` itself.
   - A recogniser acts only on the window it matched (`window_id`). The dialogs registry never acts
     on a window with a visible credential field.
+  - A window that no recogniser handles is always logged as `unhandled unprompted window`; only the
+    level changes. Unknown dialogs are logged at INFO, frames and popups at DEBUG. Titles in
+    `labels.json` set the exceptions: `Password Notice` stays at INFO, and the 2FA, Passkey and
+    Global Configuration dialogs go to DEBUG. With no `dialog` field the line is INFO.
   - The registry dispatches to the first matching recogniser: login-outcome and exit progress
     recognisers, then one `DialogRecognizer` per entry of the bundled dialog catalog
     (`dialogs.py`, `data/catalog.toml`), then the other built-ins. A catalog entry cannot shadow
