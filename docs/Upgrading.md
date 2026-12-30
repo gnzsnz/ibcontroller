@@ -132,7 +132,7 @@ variables only.
 | `AutoRestartTime` | `auto_restart_time` | Implemented. |
 | `ColdRestartTime` | `cold_restart_time` | Implemented. |
 | `ClosedownAt` | `closedown_at` | Implemented. |
-| `AcceptIncomingConnectionAction` | `accept_incoming_connections` | Implemented; the dialog has not been seen on Gateway. |
+| `AcceptIncomingConnectionAction` | `accept_incoming_connections` | Implemented. |
 | `AllowBlindTrading` | `blind_trading` | Implemented; unverified live. |
 | `SaveTwsSettingsAt` | none | Not implemented. |
 | `ConfirmCryptoCurrencyOrders` | `crypto_order_confirmation` | Implemented; unverified live. |

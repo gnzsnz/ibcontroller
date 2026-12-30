@@ -361,16 +361,15 @@ exit-progress dialogs.
 - Candidate buttons are tried in order and the first one present is clicked.
 - An entry in a mode with no steps (`off`) leaves the dialog on screen for you.
 - `auto_restart_confirmation`, `blind_trading` and `crypto_order_confirmation` come from
-  IBC's source and have not been checked against a live window. The text of `password_expiry_warning` comes from the Gateway and TWS program
-  files; it has not been checked against a live window either.
+  IBC's source and have not been checked against a live window. The text of
+  `password_expiry_warning` comes from the Gateway and TWS program files; it has not been
+  checked against a live window either.
 - `crypto_order_confirmation` takes the modes `manual`, `transmit` and `cancel`, not a
   boolean. `transmit` places every cryptocurrency order without asking you.
 - `accept_incoming_connections` takes the modes `manual`, `accept` and `reject`, not a
   boolean. It moved from `[ibcontroller]` to `[ibkr]` (see [Upgrading](Upgrading.md)); set it
   there or as `IBKR_ACCEPT_INCOMING_CONNECTIONS`. Rejecting every connection and listing the trusted
-  IP addresses in the API settings is the more secure setup. The dialog opens on TWS when
-  "Allow connections from localhost only" is off and the client is not a trusted IP; it has
-  not been seen on Gateway.
+  IP addresses in the API settings is the more secure setup.
 - Switch an entry by its name in `[ibkr]`; add your own with `[[dialog]]` in `ibcontroller.toml`.
   A `[dialog.modes]` table belongs to the most recent `[[dialog]]`, so moving the block moves
   the modes with it. The inline form `modes = { ... }` inside the `[[dialog]]` cannot detach.
