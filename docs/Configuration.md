@@ -341,7 +341,7 @@ exit-progress dialogs.
 | --- | --- | --- | --- |
 | `non_brokerage_account` | on | text "This is not a brokerage account" | clicks "I understand and accept" |
 | `auto_restart_confirmation` | on | text "trading platform restart automatically" | clicks "OK" |
-| `password_expiry_warning` | off | title "Password Notice" | clicks "OK" |
+| `password_expiry_warning` | off | title "Password Notice" with text "Your password will expire in" | clicks "OK"; the expired and locked-out notices have the same title and stay on screen |
 | `blind_trading` | off | "Order Preview" with "blind trading", or the confirmation text | clicks "Override and Transmit", else "Yes" |
 | `accept_incoming_connections` | manual | text "Accept incoming connection" (shown when an untrusted API client connects) | `accept` clicks "OK", else "Yes"; `reject` clicks "No"; `manual` leaves it to you |
 | `crypto_order_confirmation` | manual | title "Cryptocurrency order confirmation" (shown when a cryptocurrency order is placed) | `transmit` clicks "Transmit" (the order is placed with no check by you); `cancel` clicks "Cancel" (the order is dropped); `manual` leaves it to you |
@@ -350,9 +350,10 @@ exit-progress dialogs.
 - Matching: see [Matching](#matching).
 - Candidate buttons are tried in order and the first one present is clicked.
 - An entry in a mode with no steps (`off`) leaves the dialog on screen for you.
-- `auto_restart_confirmation`, `password_expiry_warning`, `blind_trading`,
-  `accept_incoming_connections` and `crypto_order_confirmation` come from IBC's source and
-  have not been checked against a live window.
+- `auto_restart_confirmation`, `blind_trading`, `accept_incoming_connections` and
+  `crypto_order_confirmation` come from IBC's source and have not been checked against a
+  live window. The text of `password_expiry_warning` comes from the Gateway and TWS program
+  files; it has not been checked against a live window either.
 - `crypto_order_confirmation` takes the modes `manual`, `transmit` and `cancel`, not a
   boolean. `transmit` places every cryptocurrency order without asking you.
 - `accept_incoming_connections` takes the modes `manual`, `accept` and `reject`, not a

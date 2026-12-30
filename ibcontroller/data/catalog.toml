@@ -136,11 +136,13 @@ match = [ { text = "trading platform restart automatically" } ]
 off = []
 on = [ { click = ["OK"] } ]
 
-# Unverified (IBC: DismissPasswordExpiryWarning).
+# Text from the IBKR jars, not checked against a live window (IBC:
+# DismissPasswordExpiryWarning). The "password has expired" and "locked out" notices
+# share the title, so the text keeps them on screen.
 [[dialog]]
 name = "password_expiry_warning"
 default = "off"
-match = [ { title = "Password Notice" } ]
+match = [ { title = "Password Notice", text = "Your password will expire in" } ]
 [dialog.modes]
 off = []
 on = [ { click = ["OK"] } ]

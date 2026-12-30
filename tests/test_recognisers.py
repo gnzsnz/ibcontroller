@@ -164,6 +164,44 @@ def test_simple_dialog_matches_a_phrase_spanning_an_html_tag():
     assert recognizer.recognises(_event("IBKR Gateway"), [_component(text=markup)])
 
 
+@pytest.mark.parametrize(
+    ("text", "matches"),
+    [
+        (
+            "<html>Your password will expire in <b>5</b> day(s).<br><br>You may "
+            "change your password at any time by proceeding to "
+            "<a href='#change_pass'>Account Management</a>.</html>",
+            True,
+        ),
+        (
+            "<html>Your password has expired and must be reset.<br><br>In order to "
+            "change your password please login to <a href='#change_pass'>Account "
+            "Management</a> with your old password.</html>",
+            False,
+        ),
+        (
+            "<html>Login failed - You have been locked out due to an excessive "
+            "number of failed login attempts.<br><br>Contact "
+            "<a href='#contact_cs'>Customer Service</a> to reset your "
+            "password.</html>",
+            False,
+        ),
+    ],
+    ids=["will-expire", "expired", "locked-out"],
+)
+def test_password_expiry_warning_matches_only_the_will_expire_notice(text, matches):
+    """The three notices share the title "Password Notice": dismissing the other
+    two would hide a login failure from the user."""
+    entry = next(e for e in CATALOG.dialog if e.name == "password_expiry_warning")
+    recognizer = DialogRecognizer(entry, "on")
+
+    recognised = recognizer.recognises(
+        _event("Password Notice"), [_component(text=text)]
+    )
+
+    assert recognised is matches
+
+
 def test_simple_dialog_matches_a_phrase_holding_an_html_entity():
     """From a live 2FA dialog dump: the pane holds `&quot;` where the screen
     shows a quote, and a `<br>` mid-sentence."""

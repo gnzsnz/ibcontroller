@@ -1,5 +1,13 @@
 # Upgrading
 
+## From v0.2.1 to v0.2.2
+
+No breaking changes.
+
+### Fixed
+
+- `password_expiry_warning = "on"` dismisses only the "Your password will expire in" notice. The expired and locked-out notices have the same title and were dismissed too; they now stay on screen.
+
 ## From v0.2.0 to v0.2.1
 
 No breaking changes.
@@ -53,7 +61,7 @@ These entries ship working as designed from IBC's source, without a check agains
 | --- | --- |
 | `accept_incoming_connections` | Dialog text from IBC's source. The dialog never opened on Gateway paper, from localhost or from another host; whether Gateway can show it at all is unknown. |
 | `crypto_order_confirmation` | Dialog text from IBC's source; needs a cryptocurrency order to trigger it. |
-| `password_expiry_warning` | Dialog text from IBC's source; not triggerable on the available accounts. |
+| `password_expiry_warning` | Dialog text from the Gateway and TWS program files; the notice cannot be triggered on the available accounts. |
 | `auto_restart_confirmation` | Dialog text from IBC's source; the popup was not seen on a live run. |
 | `blind_trading` | Dialog text from IBC's source; needs a paper order that raises the warning. |
 | `auto_logoff_time` | Not applied on a live run yet. Its mechanism is the same as `auto_restart_time`, which was. |

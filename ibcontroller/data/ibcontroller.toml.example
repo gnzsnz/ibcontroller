@@ -266,8 +266,9 @@
 # Modes "off", "on". Default "on"
 # auto_restart_confirmation = "on"
 
-# Password expiry notice (title "Password Notice"): clicks "OK". Unverified, the text
-# comes from IBC's source and was not seen on a live window.
+# Password expiry notice (title "Password Notice", text "Your password will expire in"):
+# clicks "OK". The expired and locked-out notices stay on screen. Unverified, the text
+# comes from the IBKR program files and was not seen on a live window.
 # Modes "off", "on". Default "off"
 # password_expiry_warning = "off"
 
