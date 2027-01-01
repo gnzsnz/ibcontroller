@@ -159,15 +159,16 @@ match = [
 off = []
 on = [ { click = ["Override and Transmit", "Yes"] } ]
 
-# TWS only: shown after OK when the socket port changed. "on" answers Yes (the new port
-# takes effect at once), "no" answers No (it takes effect when the GUI restarts).
+# TWS only: shown after OK when the socket port changed. "yes" answers Yes (the new port
+# takes effect at once), "no" answers No (it takes effect when the GUI restarts), "manual"
+# leaves it to the user.
 [[dialog]]
 name = "socket_port_confirmation"
-default = "off"
+default = "manual"
 match = [ { text = "apply the new socket port setting immediately" } ]
 [dialog.modes]
-off = []
-on = [ { click = ["Yes"] } ]
+manual = []
+yes = [ { click = ["Yes"] } ]
 no = [ { click = ["No"] } ]
 
 # IBC: AcceptIncomingConnectionDialogHandler. Shown when an API client

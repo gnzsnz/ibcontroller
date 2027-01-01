@@ -252,8 +252,9 @@
 
 # --- Pop-ups ibcontroller handles, one line each. A dialog takes the name of one of its
 # modes, or true (mode "on") / false (mode "off"). In the environment, true/false/yes/no
-# in any case count as booleans (env: IBKR_<NAME>, e.g. IBKR_BLIND_TRADING=true).
-# A mode with no steps ("off") leaves the dialog for you to answer.
+# in any case count as booleans (env: IBKR_<NAME>, e.g. IBKR_BLIND_TRADING=true), unless
+# the dialog has a mode of that name.
+# A mode with no steps ("off", "manual") leaves the dialog for you to answer.
 # Matching ignores case: windows by substring of title or text, controls (buttons) by
 # whole label. See docs/Configuration.md, Matching.
 
@@ -278,10 +279,10 @@
 # blind_trading = "off"
 
 # TWS only: "Press YES if you wish to apply the new socket port setting immediately",
-# shown after OK when socket_port changed. "on" clicks "Yes" (the port takes effect at
-# once), "no" clicks "No" (it takes effect when the GUI restarts), "off" leaves it to you.
-# Modes "off", "on", "no". Default "off"
-# socket_port_confirmation = "off"
+# shown after OK when socket_port changed. "yes" clicks "Yes" (the port takes effect at
+# once), "no" clicks "No" (it takes effect when the GUI restarts), "manual" leaves it to you.
+# Modes "manual", "yes", "no" (no true/false). Default "manual"
+# socket_port_confirmation = "manual"
 
 # "Accept incoming connection" dialog, shown when an API client connects: "accept" clicks
 # "OK" or "Yes", "reject" clicks "No", "manual" leaves it to you. Rejecting everything and
