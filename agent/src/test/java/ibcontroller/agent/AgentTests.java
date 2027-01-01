@@ -75,6 +75,10 @@ public final class AgentTests {
         run("findFirstList takes the first in tree order", AgentTests::findFirstListTakesFirstInTreeOrder);
         run("notFoundResponse carries items", AgentTests::notFoundResponseCarriesItems);
         run("applyCheckbox sets without clicking", AgentTests::applyCheckboxSetsWithoutClicking);
+        run("disabledCheckboxIsRefused", AgentTests::disabledCheckboxIsRefused);
+        run("disabledOrReadOnlyTextIsRefused", AgentTests::disabledOrReadOnlyTextIsRefused);
+        run("disabledListIsRefused", AgentTests::disabledListIsRefused);
+        run("disabledClickWarns", AgentTests::disabledClickWarns);
         run("dump hides user names and passwords", AgentTests::dumpHidesCredentials);
         run("dump keeps text fields without a password field", AgentTests::dumpKeepsPlainText);
         run("get_text refuses user names and passwords", AgentTests::getTextRefusesCredentials);
@@ -652,13 +656,80 @@ public final class AgentTests {
         int[] actions = new int[1];
         box.addItemListener(e -> items[0]++);
         box.addActionListener(e -> actions[0]++);
-        WriteOps.applyCheckbox(box, true);
+        WriteOps.applyCheckbox(box, true, "box");
         check(box.isSelected(), "not selected");
         check(items[0] == 1 && actions[0] == 0, "items " + items[0] + " actions " + actions[0]);
-        WriteOps.applyCheckbox(box, true);
+        WriteOps.applyCheckbox(box, true, "box");
         check(items[0] == 1, "changed again");
-        WriteOps.applyCheckbox(box, false);
+        WriteOps.applyCheckbox(box, false, "box");
         check(!box.isSelected(), "still selected");
+    }
+
+    private static void checkDisabled(Runnable write) {
+        try {
+            write.run();
+            check(false, "expected ElementDisabledException");
+        } catch (ComponentLookup.ElementDisabledException e) {
+            // refused
+        }
+    }
+
+    private static void disabledCheckboxIsRefused() {
+        JCheckBox box = new JCheckBox();
+        box.setEnabled(false);
+        checkDisabled(() -> WriteOps.applyCheckbox(box, true, "box"));
+        check(!box.isSelected(), "state changed");
+        checkDisabled(() -> WriteOps.applyCheckbox(box, false, "box"));
+    }
+
+    private static void disabledOrReadOnlyTextIsRefused() {
+        JTextField disabled = new JTextField("old");
+        disabled.setEnabled(false);
+        checkDisabled(() -> WriteOps.applyText(disabled, "new", "field"));
+        check(disabled.getText().equals("old"), "disabled text changed");
+        JTextField readOnly = new JTextField("old");
+        readOnly.setEditable(false);
+        checkDisabled(() -> WriteOps.applyText(readOnly, "new", "field"));
+        check(readOnly.getText().equals("old"), "read-only text changed");
+    }
+
+    private static void disabledListIsRefused() {
+        JList<String> list = listOf("Phone 1", "Phone 2");
+        list.setEnabled(false);
+        checkDisabled(() -> WriteOps.selectItem(list, "Phone 2"));
+        checkDisabled(() -> WriteOps.selectItem(list, "nope"));
+        check(list.getSelectedIndex() == -1, "selection changed");
+    }
+
+    private static void disabledClickWarns() {
+        Logger logger = Logger.getLogger(WriteOps.class.getName());
+        List<LogRecord> records = new ArrayList<>();
+        Handler capture =
+                new Handler() {
+                    @Override
+                    public void publish(LogRecord record) {
+                        records.add(record);
+                    }
+
+                    @Override
+                    public void flush() {}
+
+                    @Override
+                    public void close() {}
+                };
+        logger.addHandler(capture);
+        try {
+            JButton button = new JButton();
+            WriteOps.warnIfDisabled(button, "OK");
+            check(records.isEmpty(), "enabled button logged");
+            button.setEnabled(false);
+            WriteOps.warnIfDisabled(button, "OK");
+            check(
+                    records.size() == 1 && records.get(0).getLevel() == Level.WARNING,
+                    "expected one WARNING, got " + records.size());
+        } finally {
+            logger.removeHandler(capture);
+        }
     }
 
     private static void configTitle() {

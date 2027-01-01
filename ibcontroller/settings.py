@@ -54,6 +54,7 @@ from ibcontroller.actions import (
 )
 from ibcontroller.agent_client import (
     AgentError,
+    ElementDisabledError,
     ElementNotFoundError,
     ProtocolError,
     WindowGoneError,
@@ -426,10 +427,11 @@ async def _apply_time(
     value: str,
     window_id: str | None,
 ) -> None:
-    """Writes an `auto_restart_time`/`auto_logoff_time` value: the time field,
-    the AM/PM radio and the enable radio. Unlike every other action these
-    already know all their controls (via `labels.settings.controls`), so the
-    entry names none."""
+    """Writes an `auto_restart_time`/`auto_logoff_time` value: the enable radio,
+    the AM/PM radio, then the time field. The radio goes first so that a
+    disabled one fails the entry before anything is written. Unlike every other
+    action these already know all their controls (via `labels.settings.controls`),
+    so the entry names none."""
     time_str, ampm = _parse_time_ampm(value, setting_name=entry.name)
     restart_time_label = _resolve_control(labels.settings, "auto_restart_time_label")
     logoff_time_label = _resolve_control(labels.settings, "auto_logoff_time_label")
@@ -447,6 +449,8 @@ async def _apply_time(
         if is_restart
         else (logoff_time_label, restart_time_label)
     )
+    await toggle(dispatcher, enable_label, True, window_id=window_id)
+    await toggle(dispatcher, ampm_label, True, window_id=window_id)
     try:
         await type_text_near_label(
             dispatcher, first_label, entry.field_index, time_str, window_id=window_id
@@ -455,8 +459,6 @@ async def _apply_time(
         await type_text_near_label(
             dispatcher, second_label, entry.field_index, time_str, window_id=window_id
         )
-    await toggle(dispatcher, ampm_label, True, window_id=window_id)
-    await toggle(dispatcher, enable_label, True, window_id=window_id)
 
 
 async def apply_settings(
@@ -474,9 +476,10 @@ async def apply_settings(
     value), scopes every action below to the one Configuration dialog it
     opened.
 
-    Each entry's own `SettingsError`/`ElementNotFoundError`/`AgentError` is
-    caught, logged, and skipped independently, so one bad entry costs exactly
-    that entry, not the ones after it. `WindowGoneError` and `ProtocolError`
+    Each entry's own `SettingsError`/`ElementNotFoundError`/
+    `ElementDisabledError`/`AgentError` is caught, logged, and skipped
+    independently, so one bad entry costs exactly that entry, not the ones after it.
+    `WindowGoneError` and `ProtocolError`
     (the dialog or the agent is gone) propagate and end the loop."""
     for choice in choices:
         entry, value = choice.entry, choice.value
@@ -504,7 +507,12 @@ async def apply_settings(
                     str(value),
                     window_id=window_id,
                 )
-        except (SettingsError, ElementNotFoundError, AgentError) as exc:
+        except (
+            SettingsError,
+            ElementNotFoundError,
+            ElementDisabledError,
+            AgentError,
+        ) as exc:
             logger.error(
                 "IBController > settings: %s failed -- skipping: %s", entry.name, exc
             )

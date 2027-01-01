@@ -326,8 +326,9 @@ value is left as it is in Gateway/TWS (leave-unchanged, as IBC's empty value).
 - Settings that moved or were removed since v0.1.x: see [Upgrading](Upgrading.md).
 
 When no setting has a value (the default configuration), the Global Configuration dialog is
-not opened. If one entry fails (a missing control, an agent error), the others are still
-applied and "OK" commits them. If the dialog closes under the program, the step ends without
+not opened. If one entry fails (a missing control, a disabled control or read-only field, an
+agent error), the others are still applied and "OK" commits them. This holds for catalog and
+`[[setting]]` entries. An entry whose control another setting has disabled logs an ERROR. If the dialog closes under the program, the step ends without
 clicking "OK". If the dialog is still open a few seconds after "OK", Gateway/TWS rejected a
 value and nothing was committed: an error is logged with the text of the error window (for
 example `The value must be between 1024 and 65535 in Socket port`), the window is left open and

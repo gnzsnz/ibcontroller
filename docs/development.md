@@ -258,13 +258,13 @@ optional wherever it is listed and scopes the lookup to one window; a closed win
 | `ping`                | none                                             | `version`, `uptime_s`            | none                               |
 | `dump`                | `window` (title filter), `window_id`             | `components`                     | wait                               |
 | `get_text`            | `target`, `window_id`                            | `value`                          | wait; refuses a password or user name field |
-| `set_text`            | `target`, `value`, `window_id`                   | none                             | wait                               |
-| `set_checkbox`        | `target`, `checked`, `window_id`                 | none                             | wait; `setSelected()` only if state differs, never clicks |
-| `select_list`         | `item`, `window_id`                              | none                             | wait; first JList, whole-label match; not_found carries items |
-| `click`               | `target`, `window_id`                            | none                             | click deferred; effect unconfirmed |
+| `set_text`            | `target`, `value`, `window_id`                   | none                             | wait; refuses a disabled or read-only field |
+| `set_checkbox`        | `target`, `checked`, `window_id`                 | none                             | wait; refuses a disabled control; `setSelected()` only if state differs, never clicks |
+| `select_list`         | `item`, `window_id`                              | none                             | wait; first JList, refused if disabled, whole-label match; not_found carries items |
+| `click`               | `target`, `window_id`                            | none                             | click deferred; effect unconfirmed; a disabled button logs a WARNING |
 | `navigate_menu`       | `path` (`File/Exit`), `window_id`                | `clicked`                        | click deferred; disabled item: `clicked` false |
 | `expand_tree`         | `path`, `window_id`                              | none                             | wait                               |
-| `set_text_near_label` | `label`, `index`, `value`, `window_id`           | none                             | wait                               |
+| `set_text_near_label` | `label`, `index`, `value`, `window_id`           | none                             | wait; refuses a disabled or read-only field |
 | `menu_item_exists`    | `path`, `window_id` (**required**)               | `exists`, `enabled`              | wait; never clicks                 |
 
 Errors on the command socket:
@@ -272,6 +272,7 @@ Errors on the command socket:
 | Code                       | L3 exception             | Meaning                                                                 |
 | -------------------------- | ------------------------ | ----------------------------------------------------------------------- |
 | `not_found`                | `ElementNotFoundError`   | No component or menu path matches the target; for `select_list` an `items` list when the list exists but has no such entry. |
+| `disabled`                 | `ElementDisabledError`   | The target of a state write is disabled, or is a read-only text field. Nothing is written. |
 | `refused_credential_field` | `CredentialRefusedError` | `get_text` on a password or user name field.                            |
 | `bad_request`              | `BadRequestError`        | Malformed JSON or a missing or wrongly typed field; the connection stays usable. |
 | `unknown_command`          | `UnknownCommandError`    | The `cmd` is not in the table above.                                    |
@@ -284,6 +285,11 @@ when several controls carry the same label the first showing one wins. The Globa
 dialog is found by a title that contains "configuration", ignoring case
 (`WriteOps.isConfigDialogTitle`). Menu items, tree nodes and the `dump` title filter already ignored
 case.
+
+**Disabled controls.** `set_text`, `set_checkbox`, `set_text_near_label` and `select_list` answer
+`disabled` instead of writing to a disabled control or a read-only text field, even when the control
+already holds the requested value. The check reads the control's own state, not its parents'.
+`click` does not refuse, as IBC force-enables a button before a click: it logs a WARNING.
 
 **Event socket.** Push only, one JSON line per message. Ids never repeat, so a client applies events
 idempotently.
@@ -360,7 +366,8 @@ directly; the actions are their only way to the UI.
   message text only through them: substring with `text_matches`, whole label with `label_matches`,
   anchored prefix with `text_starts_with`.
 - **Rules:** the only L5 code that calls `Dispatcher.send`; each action builds its L3 `Request`.
-  L3 exceptions propagate unchanged.
+  L3 exceptions propagate unchanged. The state writes (`type_text`, `type_text_near_label`,
+  `toggle`, `select_list`) can raise `ElementDisabledError`.
   `wait_for_window(matches, closed=, timeout)` is the level wait (open or closed now, or later).
   Edge waits (the next window to open after an action) hold a `Dispatcher.subscribe()` across the
   action. Nothing outside L4 touches the raw event stream except through `subscribe()`. Actions
@@ -425,6 +432,11 @@ call each other.
   - Both steps run once each time their screen appears, not once per login: IB can show a 2FA screen
     again with no new credentials, for example after "Re-login is required". On Gateway every 2FA
     window is a new screen. On TWS a screen is new once the poll saw the login frame without it.
+  - A disabled control (`ElementDisabledError`) is a failed step. Login does not retry it. Settings
+    logs an ERROR, skips the entry and goes on.
+  - The time settings write the mode radio (`Auto restart` or `Auto logoff`), then AM/PM, then the
+    time field, so a disabled radio fails the entry before anything is written. A later disabled
+    control keeps the earlier writes, which "OK" commits.
   - Domains do not call each other; L6 wires them together. L6 builds the registry
     (`build_default_registry`) and runs the settings sequence (`apply_declarative_settings`), one
     call per domain. A step that belongs to another domain (the diagnostic settings sweep) is

@@ -187,6 +187,8 @@ final class Protocol {
             return errorResponse("window_gone", e.getMessage());
         } catch (ComponentLookup.ElementNotFoundException e) {
             return errorResponse("not_found", e.getMessage());
+        } catch (ComponentLookup.ElementDisabledException e) {
+            return errorResponse("disabled", e.getMessage());
         } catch (RuntimeException e) {
             return errorResponse("agent_error", e.getMessage());
         }
@@ -205,6 +207,8 @@ final class Protocol {
             return errorResponse("window_gone", e.getMessage());
         } catch (ComponentLookup.ElementNotFoundException e) {
             return errorResponse("not_found", e.getMessage());
+        } catch (ComponentLookup.ElementDisabledException e) {
+            return errorResponse("disabled", e.getMessage());
         } catch (RuntimeException e) {
             return errorResponse("agent_error", e.getMessage());
         }
@@ -222,6 +226,8 @@ final class Protocol {
             return errorResponse("window_gone", e.getMessage());
         } catch (ComponentLookup.ListNotFoundException e) {
             return notFoundResponse(e);
+        } catch (ComponentLookup.ElementDisabledException e) {
+            return errorResponse("disabled", e.getMessage());
         } catch (RuntimeException e) {
             return errorResponse("agent_error", e.getMessage());
         }
@@ -308,6 +314,8 @@ final class Protocol {
             return errorResponse("window_gone", e.getMessage());
         } catch (ComponentLookup.ElementNotFoundException e) {
             return errorResponse("not_found", e.getMessage());
+        } catch (ComponentLookup.ElementDisabledException e) {
+            return errorResponse("disabled", e.getMessage());
         } catch (RuntimeException e) {
             return errorResponse("agent_error", e.getMessage());
         }

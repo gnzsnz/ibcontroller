@@ -44,6 +44,11 @@ class ElementNotFoundError(AgentClientError):
         self.items = items
 
 
+class ElementDisabledError(AgentClientError):
+    """The target exists but is disabled, or is a read-only text field (agent
+    error code `disabled`). Nothing was written."""
+
+
 class CredentialRefusedError(AgentClientError):
     """The agent refused to return a credential field's value (error code
     `refused_credential_field`), e.g. `get_text` on a password field."""
@@ -89,6 +94,7 @@ _EXCERPT_LIMIT = 300  # raw wire data embedded in an error message
 
 _ERROR_CODES: dict[str, type[AgentClientError]] = {
     "not_found": ElementNotFoundError,
+    "disabled": ElementDisabledError,
     "refused_credential_field": CredentialRefusedError,
     "bad_request": BadRequestError,
     "unknown_command": UnknownCommandError,

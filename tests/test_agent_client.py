@@ -22,6 +22,7 @@ from ibcontroller.agent_client import (
     Component,
     CredentialRefusedError,
     Dump,
+    ElementDisabledError,
     ElementNotFoundError,
     ExpandTree,
     GetText,
@@ -607,6 +608,7 @@ async def test_set_text_near_label_success(sock_path):
 @pytest.mark.parametrize(
     ("code", "exc_type"),
     [
+        ("disabled", ElementDisabledError),
         ("not_found", ElementNotFoundError),
         ("refused_credential_field", CredentialRefusedError),
         ("bad_request", BadRequestError),

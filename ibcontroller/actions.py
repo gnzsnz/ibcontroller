@@ -6,10 +6,10 @@ resolve to the same function.
 Each function is `async def foo(dispatcher, ...)` and runs one command by
 sending its `agent_client.Request` through `dispatcher.send`. Errors are
 `agent_client.py`'s typed exceptions (`ElementNotFoundError`,
-`CredentialRefusedError`, `BadRequestError`, `UnknownCommandError`,
-`AgentError`, `ProtocolError`), propagated unchanged -- this module does not
-re-translate them, except that `click`'s candidate-label fallback below
-branches on `ElementNotFoundError` specifically.
+`ElementDisabledError`, `CredentialRefusedError`, `BadRequestError`,
+`UnknownCommandError`, `AgentError`, `ProtocolError`), propagated unchanged --
+this module does not re-translate them, except that `click`'s candidate-label
+fallback below branches on `ElementNotFoundError` specifically.
 
 `ACTIONS` maps action names to these functions, for callers that select an
 action by name (config rules, delegate JSON, plugins) rather than calling it
@@ -116,7 +116,8 @@ async def select_list(
     first list found when no `window_id`), matching the whole text ignoring
     case and surrounding whitespace. Raises `ElementNotFoundError` when there
     is no list (`items` is `None`) or no matching entry (`items` holds the
-    entries, in list order), and `WindowGoneError` for a stale `window_id`.
+    entries, in list order), `ElementDisabledError` when the list is disabled,
+    and `WindowGoneError` for a stale `window_id`.
     The caller clicks `OK` itself. Not fire-and-forget: the selection is set
     when the call returns."""
     await dispatcher.send(SelectList(item, window_id))

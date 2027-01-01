@@ -318,6 +318,14 @@ final class ComponentLookup {
         }
     }
 
+    /** The target exists but is disabled or read-only, so a write would not reflect what
+     * the user can change. */
+    static final class ElementDisabledException extends RuntimeException {
+        ElementDisabledException(String detail) {
+            super(detail);
+        }
+    }
+
     static final class CredentialRefusedException extends RuntimeException {
         CredentialRefusedException(String target) {
             super(target + " is a credential field");

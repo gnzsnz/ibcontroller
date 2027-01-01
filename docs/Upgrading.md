@@ -15,11 +15,14 @@
 ### Changed
 
 - Fewer `unhandled unprompted window` lines at `INFO`. Windows that every run shows (login, main window, splash, 2FA, Global Configuration) are now logged at `DEBUG`; an unknown dialog is still logged at `INFO`.
+- A setting whose control is disabled, or is a read-only field, now logs an `ERROR` and is skipped. It used to be written and reported as applied.
+- A click on a disabled button logs a `WARNING`.
 
 ### Fixed
 
 - A dialog mode named `yes`, `no`, `true` or `false` can be selected from the environment. The word was always read as `on` or `off`, so `IBKR_SOCKET_PORT_CONFIRMATION=no` did not click "No".
 - `password_expiry_warning = "on"` dismisses only the "Your password will expire in" notice. The expired and locked-out notices have the same title and were dismissed too; they now stay on screen.
+- A disabled `Auto restart` radio no longer turns a restart time into a logoff time (gitea #178).
 
 ## From v0.2.0 to v0.2.1
 

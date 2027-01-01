@@ -31,7 +31,8 @@ import javax.swing.tree.TreePath;
  *
  * <p>{@code SET_TEXT}/{@code SET_CHECKBOX}/{@code SELECT_LIST} change state directly on the EDT
  * ({@code invokeAndWait}, {@link ComponentLookup#runOnEdt}) and never click, so none opens a
- * modal dialog and the caller can trust the response immediately. {@code CLICK} and
+ * modal dialog and the caller can trust the response immediately. These state writes, and
+ * the near-label text write, refuse a disabled control or a read-only text field. {@code CLICK} and
  * {@code NAVIGATE_MENU} defer the click. {@code CLICK}'s lookup is still {@code invokeAndWait} (so a missing
  * target fails fast), but the actual {@code doClick()} is {@code invokeLater} -- it may open a
  * modal that blocks the EDT, so waiting synchronously for it risks deadlock; the caller confirms
@@ -90,7 +91,7 @@ final class WriteOps {
                         error[0] = new ComponentLookup.ElementNotFoundException(target);
                         return;
                     }
-                    textComponent.setText(value);
+                    applyText(textComponent, value, target);
                 });
         if (error[0] != null) {
             throw error[0];
@@ -107,16 +108,32 @@ final class WriteOps {
                         error[0] = new ComponentLookup.ElementNotFoundException(target);
                         return;
                     }
-                    applyCheckbox(button, checked);
+                    applyCheckbox(button, checked, target);
                 });
         if (error[0] != null) {
             throw error[0];
         }
     }
 
+    /** Writes the text unless the field is disabled or read-only. The value stays out of the
+     * error message because it can be a credential. */
+    static void applyText(JTextComponent field, String value, String target) {
+        if (!field.isEnabled()) {
+            throw new ComponentLookup.ElementDisabledException(target + " is disabled");
+        }
+        if (!field.isEditable()) {
+            throw new ComponentLookup.ElementDisabledException(target + " is not editable");
+        }
+        field.setText(value);
+    }
+
     /** Sets the state directly, only when it differs; never clicks, so no confirmation modal
-     * a click would trigger can open. */
-    static void applyCheckbox(AbstractButton button, boolean checked) {
+     * a click would trigger can open. A disabled button is refused even when it already holds
+     * the state. */
+    static void applyCheckbox(AbstractButton button, boolean checked, String target) {
+        if (!button.isEnabled()) {
+            throw new ComponentLookup.ElementDisabledException(target + " is disabled");
+        }
         if (button.isSelected() != checked) {
             button.setSelected(checked);
         }
@@ -172,10 +189,14 @@ final class WriteOps {
      * Selects the first entry whose trimmed text matches {@code item} as a whole, ignoring
      * case, and returns its index.
      *
+     * @throws ComponentLookup.ElementDisabledException when the list is disabled
      * @throws ComponentLookup.ListNotFoundException when no entry matches; carries every
      *     entry's trimmed text in list order
      */
     static int selectItem(JList<?> list, String item) {
+        if (!list.isEnabled()) {
+            throw new ComponentLookup.ElementDisabledException("list is disabled");
+        }
         ListModel<?> model = list.getModel();
         List<String> items = new ArrayList<>();
         for (int i = 0; i < model.getSize(); i++) {
@@ -201,12 +222,20 @@ final class WriteOps {
                         error[0] = new ComponentLookup.ElementNotFoundException(target);
                         return;
                     }
+                    warnIfDisabled(button, target);
                     found[0] = button;
                 });
         if (error[0] != null) {
             throw error[0];
         }
         deferClick(found[0], target);
+    }
+
+    /** A click is never refused, but on a disabled button it does nothing, so say so. */
+    static void warnIfDisabled(AbstractButton button, String target) {
+        if (!button.isEnabled()) {
+            LOG.warning("click on a disabled button: " + target);
+        }
     }
 
     /**
@@ -483,7 +512,7 @@ final class WriteOps {
                         error[0] = new ComponentLookup.ElementNotFoundException(labelText);
                         return;
                     }
-                    field.setText(value);
+                    applyText(field, value, labelText);
                 });
         if (error[0] != null) {
             throw error[0];

@@ -1705,3 +1705,108 @@ async def test_settings_waits_ignore_title_case(sock_path, event_sock_path):
             assert await asyncio.wait_for(task, timeout=5.0) == "w9"
         finally:
             await dispatcher.stop()
+
+
+def _time_choice(action: str) -> SettingChoice:
+    return _choice(
+        tree_path="Lock and Exit", action=action, value="11:59 PM", name=action
+    )
+
+
+async def _apply_choices(cmd_sock, event_sock, responder, choices) -> None:
+    async with (
+        FakeCommandServer(cmd_sock, responder),
+        FakeEventServer(event_sock, []),
+    ):
+        dispatcher = await _start(cmd_sock, event_sock)
+        try:
+            await apply_settings(dispatcher, LABELS, choices)
+        finally:
+            await dispatcher.stop()
+
+
+def _disabled_responder(calls: list[dict], disabled):
+    """Answers `disabled` to the requests `disabled` accepts, "ok" to the rest."""
+
+    def responder(request):
+        calls.append(request)
+        if disabled(request):
+            return {"ok": False, "error": "disabled", "detail": "x is disabled"}
+        return {"ok": True}
+
+    return responder
+
+
+async def test_apply_settings_disabled_entry_is_logged_and_skipped(
+    sock_path, event_sock_path, caplog
+):
+    calls: list[dict] = []
+    await _apply_choices(
+        sock_path,
+        event_sock_path,
+        _disabled_responder(calls, lambda r: r.get("target") == "First"),
+        [
+            _choice(
+                tree_path="API/Settings",
+                action="toggle",
+                value=True,
+                name="first_entry",
+                label="First",
+            ),
+            _choice(
+                tree_path="API/Settings",
+                action="toggle",
+                value=True,
+                name="second_entry",
+                label="Second",
+            ),
+        ],
+    )
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert any("first_entry failed" in m for m in errors)
+    assert any(c.get("target") == "Second" for c in calls)
+
+
+@pytest.mark.parametrize(
+    ("action", "radio"),
+    [("auto_restart_time", "Auto restart"), ("auto_logoff_time", "Auto logoff")],
+)
+async def test_apply_settings_time_writes_mode_radio_first(
+    sock_path, event_sock_path, action, radio
+):
+    calls: list[dict] = []
+    await _apply_choices(
+        sock_path,
+        event_sock_path,
+        _tracking_responder(calls),
+        [_time_choice(action)],
+    )
+    writes = [c.get("target", c["cmd"]) for c in calls if c["cmd"].startswith("set_")]
+    assert writes == [radio, "PM", "set_text_near_label"]
+
+
+async def test_apply_settings_disabled_mode_radio_writes_nothing_else(
+    sock_path, event_sock_path
+):
+    calls: list[dict] = []
+    await _apply_choices(
+        sock_path,
+        event_sock_path,
+        _disabled_responder(calls, lambda r: r.get("target") == "Auto restart"),
+        [_time_choice("auto_restart_time")],
+    )
+    writes = [c for c in calls if c["cmd"].startswith("set_")]
+    assert [c.get("target") for c in writes] == ["Auto restart"]
+
+
+async def test_apply_settings_disabled_time_field_does_not_try_other_label(
+    sock_path, event_sock_path
+):
+    calls: list[dict] = []
+    await _apply_choices(
+        sock_path,
+        event_sock_path,
+        _disabled_responder(calls, lambda r: r["cmd"] == "set_text_near_label"),
+        [_time_choice("auto_restart_time")],
+    )
+    assert [c["cmd"] for c in calls].count("set_text_near_label") == 1
