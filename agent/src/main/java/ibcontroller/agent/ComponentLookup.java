@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.accessibility.AccessibleContext;
+import javax.swing.JComboBox;
 import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
 
@@ -295,7 +296,78 @@ final class ComponentLookup {
         }
     }
 
+    /**
+     * The one control of class {@code type} in the row named {@code row}. A row is a
+     * component whose {@code getName()} matches {@code row} ({@link #labelMatches}); when
+     * several match, only the showing ones count, if there is one. There is no fallback to
+     * a label or a position.
+     *
+     * @param kind the plural name of {@code type}, for the error message
+     * @throws ElementNotFoundException when no row has that name
+     * @throws IllegalStateException when several rows match, or the row does not hold
+     *     exactly one such control
+     */
+    static <T extends Component> T findInRow(
+            List<? extends Component> roots, String row, Class<T> type, String kind) {
+        List<Component> rows = new ArrayList<>();
+        for (Component root : roots) {
+            collectRows(root, row, rows);
+        }
+        if (rows.stream().anyMatch(Component::isShowing)) {
+            rows.removeIf(candidate -> !candidate.isShowing());
+        }
+        if (rows.isEmpty()) {
+            throw ElementNotFoundException.forRow(row);
+        }
+        if (rows.size() > 1) {
+            throw new IllegalStateException(
+                    "row " + row + " matches " + rows.size() + " components");
+        }
+        List<T> controls = new ArrayList<>();
+        collectControls(rows.get(0), type, controls);
+        if (controls.size() != 1) {
+            throw new IllegalStateException(
+                    "row " + row + " holds " + controls.size() + " " + kind);
+        }
+        return controls.get(0);
+    }
+
+    private static void collectRows(Component component, String row, List<Component> out) {
+        if (labelMatches(row, component.getName())) {
+            out.add(component);
+        }
+        if (component instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                collectRows(child, row, out);
+            }
+        }
+    }
+
+    private static <T extends Component> void collectControls(
+            Component component, Class<T> type, List<T> out) {
+        if (type.isInstance(component)) {
+            out.add(type.cast(component));
+        }
+        // A drop-down's editor is a text field, but not one of the row's own.
+        if (component instanceof JComboBox<?> && type != JComboBox.class) {
+            return;
+        }
+        if (component instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                collectControls(child, type, out);
+            }
+        }
+    }
+
     static final class ElementNotFoundException extends RuntimeException {
+        static ElementNotFoundException forRow(String row) {
+            return new ElementNotFoundException("no row named " + row, false);
+        }
+
+        private ElementNotFoundException(String message, boolean unused) {
+            super(message);
+        }
+
         ElementNotFoundException(String target) {
             super("no component with accessible name " + target);
         }
@@ -315,6 +387,14 @@ final class ComponentLookup {
         ListNotFoundException(String message, List<String> items) {
             super(message);
             this.items = items;
+        }
+    }
+
+    /** The target exists but is disabled or read-only, so a write would not reflect what
+     * the user can change. */
+    static final class ElementDisabledException extends RuntimeException {
+        ElementDisabledException(String detail) {
+            super(detail);
         }
     }
 

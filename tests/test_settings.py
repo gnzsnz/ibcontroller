@@ -332,6 +332,85 @@ async def test_apply_settings_type_text_near_label_action(sock_path, event_sock_
     } in calls
 
 
+async def test_apply_settings_choice_sends_select_in_row(sock_path, event_sock_path):
+    calls: list[dict] = []
+    await _apply_choices(
+        sock_path,
+        event_sock_path,
+        _tracking_responder(calls),
+        [
+            _choice(
+                tree_path="API/Settings",
+                action="choice",
+                label_ref="logging_level",
+                value="Error",
+            )
+        ],
+    )
+    assert {"cmd": "select_in_row", "row": "Logging Level", "item": "Error"} in calls
+
+
+async def test_apply_settings_type_text_in_row_sends_set_text_in_row(
+    sock_path, event_sock_path
+):
+    calls: list[dict] = []
+    await _apply_choices(
+        sock_path,
+        event_sock_path,
+        _tracking_responder(calls),
+        [
+            _choice(
+                tree_path="API/Settings",
+                action="type_text_in_row",
+                label_ref="socket_port",
+                value="4002",
+            )
+        ],
+    )
+    assert {"cmd": "set_text_in_row", "row": "Socket port", "value": "4002"} in calls
+
+
+async def test_apply_settings_unknown_option_logs_options_and_continues(
+    sock_path, event_sock_path, caplog
+):
+    calls: list[dict] = []
+
+    def responder(request):
+        calls.append(request)
+        if request.get("item") == "Nothing":
+            return {
+                "ok": False,
+                "error": "not_found",
+                "detail": "no option equal to Nothing; available: [System, Error]",
+                "items": ["System", "Error"],
+            }
+        return {"ok": True}
+
+    await _apply_choices(
+        sock_path,
+        event_sock_path,
+        responder,
+        [
+            _choice(
+                tree_path="API/Settings",
+                action="choice",
+                label="Logging Level",
+                value="Nothing",
+                name="logging_level",
+            ),
+            _choice(
+                tree_path="API/Settings",
+                action="toggle",
+                label="Second",
+                value=True,
+            ),
+        ],
+    )
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert any("logging_level failed" in m and "[System, Error]" in m for m in errors)
+    assert any(c.get("target") == "Second" for c in calls)
+
+
 def test_parse_time_ampm_am():
     assert _parse_time_ampm("08:00 AM", setting_name="auto_restart_time") == (
         "08:00",
@@ -1532,12 +1611,15 @@ def test_bundled_catalog_lists_the_settings_in_apply_order():
 
 def test_bundled_catalog_has_api_text_and_precaution_entries():
     entries = {e.name: e for e in load_setting_catalog().setting}
-    for name in ("socket_port", "master_api_client_id"):
-        assert entries[name].action == "type_text_near_label"
+    for name, action in (
+        ("socket_port", "type_text_in_row"),
+        ("master_api_client_id", "type_text_in_row"),
+        ("logging_level", "choice"),
+        ("download_execution_reports", "choice"),
+    ):
+        assert entries[name].action == action
         assert entries[name].tree_path == "API/Settings"
-    # the two share one container: the port is field 0, the client ID field 1
-    assert entries["socket_port"].field_index == 0
-    assert entries["master_api_client_id"].field_index == 1
+        assert entries[name].label_ref == name
     precautions = [n for n in entries if n.startswith("api_precautions_bypass_")]
     assert len(precautions) == 9
     for name in precautions:
@@ -1634,6 +1716,24 @@ def _text_entry():
     )
 
 
+def test_custom_choice_entry_takes_text_or_number():
+    custom = parse_custom_settings(
+        [
+            {
+                "name": "level",
+                "tree_path": "API/Settings",
+                "action": "choice",
+                "label": "Level",
+            }
+        ],
+        source="x",
+    )
+    (choice,) = _resolve({"level": 4}, custom=custom)
+    assert choice.value == "4"
+    with pytest.raises(SettingsError, match="level"):
+        _resolve({"level": True}, custom=custom)
+
+
 @pytest.mark.parametrize(("raw", "expected"), [("4002", "4002"), (4002, "4002")])
 def test_resolve_settings_text_takes_a_string_or_a_number(raw, expected):
     (choice,) = _resolve({"port": raw}, custom=_text_entry())
@@ -1705,3 +1805,108 @@ async def test_settings_waits_ignore_title_case(sock_path, event_sock_path):
             assert await asyncio.wait_for(task, timeout=5.0) == "w9"
         finally:
             await dispatcher.stop()
+
+
+def _time_choice(action: str) -> SettingChoice:
+    return _choice(
+        tree_path="Lock and Exit", action=action, value="11:59 PM", name=action
+    )
+
+
+async def _apply_choices(cmd_sock, event_sock, responder, choices) -> None:
+    async with (
+        FakeCommandServer(cmd_sock, responder),
+        FakeEventServer(event_sock, []),
+    ):
+        dispatcher = await _start(cmd_sock, event_sock)
+        try:
+            await apply_settings(dispatcher, LABELS, choices)
+        finally:
+            await dispatcher.stop()
+
+
+def _disabled_responder(calls: list[dict], disabled):
+    """Answers `disabled` to the requests `disabled` accepts, "ok" to the rest."""
+
+    def responder(request):
+        calls.append(request)
+        if disabled(request):
+            return {"ok": False, "error": "disabled", "detail": "x is disabled"}
+        return {"ok": True}
+
+    return responder
+
+
+async def test_apply_settings_disabled_entry_is_logged_and_skipped(
+    sock_path, event_sock_path, caplog
+):
+    calls: list[dict] = []
+    await _apply_choices(
+        sock_path,
+        event_sock_path,
+        _disabled_responder(calls, lambda r: r.get("target") == "First"),
+        [
+            _choice(
+                tree_path="API/Settings",
+                action="toggle",
+                value=True,
+                name="first_entry",
+                label="First",
+            ),
+            _choice(
+                tree_path="API/Settings",
+                action="toggle",
+                value=True,
+                name="second_entry",
+                label="Second",
+            ),
+        ],
+    )
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert any("first_entry failed" in m for m in errors)
+    assert any(c.get("target") == "Second" for c in calls)
+
+
+@pytest.mark.parametrize(
+    ("action", "radio"),
+    [("auto_restart_time", "Auto restart"), ("auto_logoff_time", "Auto logoff")],
+)
+async def test_apply_settings_time_writes_mode_radio_first(
+    sock_path, event_sock_path, action, radio
+):
+    calls: list[dict] = []
+    await _apply_choices(
+        sock_path,
+        event_sock_path,
+        _tracking_responder(calls),
+        [_time_choice(action)],
+    )
+    writes = [c.get("target", c["cmd"]) for c in calls if c["cmd"].startswith("set_")]
+    assert writes == [radio, "PM", "set_text_near_label"]
+
+
+async def test_apply_settings_disabled_mode_radio_writes_nothing_else(
+    sock_path, event_sock_path
+):
+    calls: list[dict] = []
+    await _apply_choices(
+        sock_path,
+        event_sock_path,
+        _disabled_responder(calls, lambda r: r.get("target") == "Auto restart"),
+        [_time_choice("auto_restart_time")],
+    )
+    writes = [c for c in calls if c["cmd"].startswith("set_")]
+    assert [c.get("target") for c in writes] == ["Auto restart"]
+
+
+async def test_apply_settings_disabled_time_field_does_not_try_other_label(
+    sock_path, event_sock_path
+):
+    calls: list[dict] = []
+    await _apply_choices(
+        sock_path,
+        event_sock_path,
+        _disabled_responder(calls, lambda r: r["cmd"] == "set_text_near_label"),
+        [_time_choice("auto_restart_time")],
+    )
+    assert [c["cmd"] for c in calls].count("set_text_near_label") == 1

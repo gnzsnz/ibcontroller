@@ -100,7 +100,7 @@ agent/src/main/java/ibcontroller/agent/
   AgentMain.java         — entry point: both sockets, EventBridge installed before Gateway launches
   Protocol.java          — command accept loop, hand-rolled JSON codec, full command dispatch
   ComponentLookup.java   — read-only Swing tree walk, dump/get_text
-  WriteOps.java          — EDT-dispatched writes, set_text/set_checkbox/select_list/click
+  WriteOps.java          — EDT-dispatched writes, set_text/set_checkbox/select_list/click and the row writes
   EventBridge.java       — AWTEventListener install + NDJSON event forwarding
   Security.java          — password and user name redaction, the credential-field boundary
 agent/src/test/java/ibcontroller/agent/
@@ -258,24 +258,27 @@ optional wherever it is listed and scopes the lookup to one window; a closed win
 | `ping`                | none                                             | `version`, `uptime_s`            | none                               |
 | `dump`                | `window` (title filter), `window_id`             | `components`                     | wait                               |
 | `get_text`            | `target`, `window_id`                            | `value`                          | wait; refuses a password or user name field |
-| `set_text`            | `target`, `value`, `window_id`                   | none                             | wait                               |
-| `set_checkbox`        | `target`, `checked`, `window_id`                 | none                             | wait; `setSelected()` only if state differs, never clicks |
-| `select_list`         | `item`, `window_id`                              | none                             | wait; first JList, whole-label match; not_found carries items |
-| `click`               | `target`, `window_id`                            | none                             | click deferred; effect unconfirmed |
+| `set_text`            | `target`, `value`, `window_id`                   | none                             | wait; refuses a disabled or read-only field |
+| `set_checkbox`        | `target`, `checked`, `window_id`                 | none                             | wait; refuses a disabled control; `setSelected()` only if state differs, never clicks |
+| `select_list`         | `item`, `window_id`                              | none                             | wait; first JList, refused if disabled, whole-label match; not_found carries items |
+| `click`               | `target`, `window_id`                            | none                             | click deferred; effect unconfirmed; a disabled button logs a WARNING |
 | `navigate_menu`       | `path` (`File/Exit`), `window_id`                | `clicked`                        | click deferred; disabled item: `clicked` false |
 | `expand_tree`         | `path`, `window_id`                              | none                             | wait                               |
-| `set_text_near_label` | `label`, `index`, `value`, `window_id`           | none                             | wait                               |
+| `set_text_near_label` | `label`, `index`, `value`, `window_id`           | none                             | wait; refuses a disabled or read-only field |
+| `set_text_in_row`     | `row`, `value`, `window_id`                      | none                             | wait; the row's one text field; refuses a disabled or read-only field |
+| `select_in_row`       | `row`, `item`, `window_id`                       | none                             | wait; the row's one drop-down; refused if disabled; not_found carries items |
 | `menu_item_exists`    | `path`, `window_id` (**required**)               | `exists`, `enabled`              | wait; never clicks                 |
 
 Errors on the command socket:
 
 | Code                       | L3 exception             | Meaning                                                                 |
 | -------------------------- | ------------------------ | ----------------------------------------------------------------------- |
-| `not_found`                | `ElementNotFoundError`   | No component or menu path matches the target; for `select_list` an `items` list when the list exists but has no such entry. |
+| `not_found`                | `ElementNotFoundError`   | No component, menu path or row matches the target; for `select_list` and `select_in_row` an `items` list when the list or drop-down exists but has no such entry. |
+| `disabled`                 | `ElementDisabledError`   | The target of a state write is disabled, or is a read-only text field. Nothing is written. |
 | `refused_credential_field` | `CredentialRefusedError` | `get_text` on a password or user name field.                            |
 | `bad_request`              | `BadRequestError`        | Malformed JSON or a missing or wrongly typed field; the connection stays usable. |
 | `unknown_command`          | `UnknownCommandError`    | The `cmd` is not in the table above.                                    |
-| `agent_error`              | `AgentError`             | Any other failure inside the agent. L3 maps an unrecognised code here too. |
+| `agent_error`              | `AgentError`             | Any other failure inside the agent, including an ambiguous row. L3 maps an unrecognised code here too. |
 | `window_gone`              | `WindowGoneError`        | The `window_id` no longer resolves: the window closed after the caller learned of it. |
 
 **Lookup rule.** Matching ignores case. Controls are found by their whole accessible name or label
@@ -284,6 +287,19 @@ when several controls carry the same label the first showing one wins. The Globa
 dialog is found by a title that contains "configuration", ignoring case
 (`WriteOps.isConfigDialogTitle`). Menu items, tree nodes and the `dump` title filter already ignored
 case.
+
+**Row lookup.** `set_text_in_row` and `select_in_row` find a control by its row: a component whose
+`getName()` equals `row`, ignoring case and surrounding whitespace. When several components carry
+the name, only the showing ones count, if there is one. The row must hold exactly one text field
+(or drop-down); a drop-down's editor is not counted as a text field. There is no index and no
+fallback to a label or a position. A missing row is `not_found`; several rows, or none or several
+controls in the row, are `agent_error`.
+
+**Disabled controls.** `set_text`, `set_checkbox`, `set_text_near_label`, `select_list`,
+`set_text_in_row` and `select_in_row` answer
+`disabled` instead of writing to a disabled control or a read-only text field, even when the control
+already holds the requested value. The check reads the control's own state, not its parents'.
+`click` does not refuse, as IBC force-enables a button before a click: it logs a WARNING.
 
 **Event socket.** Push only, one JSON line per message. Ids never repeat, so a client applies events
 idempotently.
@@ -360,7 +376,8 @@ directly; the actions are their only way to the UI.
   message text only through them: substring with `text_matches`, whole label with `label_matches`,
   anchored prefix with `text_starts_with`.
 - **Rules:** the only L5 code that calls `Dispatcher.send`; each action builds its L3 `Request`.
-  L3 exceptions propagate unchanged.
+  L3 exceptions propagate unchanged. The state writes (`type_text`, `type_text_near_label`,
+  `type_text_in_row`, `toggle`, `select_list`, `select_in_row`) can raise `ElementDisabledError`.
   `wait_for_window(matches, closed=, timeout)` is the level wait (open or closed now, or later).
   Edge waits (the next window to open after an action) hold a `Dispatcher.subscribe()` across the
   action. Nothing outside L4 touches the raw event stream except through `subscribe()`. Actions
@@ -378,6 +395,8 @@ directly; the actions are their only way to the UI.
 | `type_text`, `type_text_near_label` | `setText` on the EDT, awaited                      | value set                                                  |
 | `toggle`                            | `setSelected()` on the EDT, awaited, only if state differs | state set                                          |
 | `select_list`                       | `setSelectedIndex` on the EDT, awaited             | entry selected                                             |
+| `type_text_in_row`                  | row lookup and `setText` on the EDT, awaited       | value set                                                  |
+| `select_in_row`                     | row lookup and `setSelectedIndex` on the EDT, awaited, only if the option differs | option selected |
 | `click`, `dismiss`                  | lookup awaited, `doClick()` deferred               | agent accepted the command; the effect has not happened yet |
 | `navigate_menu`                     | as `click`; `clicked` is false for a disabled item | accepted; Python retries a disabled item and an unresolved path |
 | `expand_tree`                       | selection on the EDT, awaited                      | panel swapped                                              |
@@ -425,6 +444,11 @@ call each other.
   - Both steps run once each time their screen appears, not once per login: IB can show a 2FA screen
     again with no new credentials, for example after "Re-login is required". On Gateway every 2FA
     window is a new screen. On TWS a screen is new once the poll saw the login frame without it.
+  - A disabled control (`ElementDisabledError`) is a failed step. Login does not retry it. Settings
+    logs an ERROR, skips the entry and goes on.
+  - The time settings write the mode radio (`Auto restart` or `Auto logoff`), then AM/PM, then the
+    time field, so a disabled radio fails the entry before anything is written. A later disabled
+    control keeps the earlier writes, which "OK" commits.
   - Domains do not call each other; L6 wires them together. L6 builds the registry
     (`build_default_registry`) and runs the settings sequence (`apply_declarative_settings`), one
     call per domain. A step that belongs to another domain (the diagnostic settings sweep) is

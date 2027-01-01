@@ -25,6 +25,7 @@ import java.util.logging.Logger;
 import java.awt.Component;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JList;
@@ -75,6 +76,19 @@ public final class AgentTests {
         run("findFirstList takes the first in tree order", AgentTests::findFirstListTakesFirstInTreeOrder);
         run("notFoundResponse carries items", AgentTests::notFoundResponseCarriesItems);
         run("applyCheckbox sets without clicking", AgentTests::applyCheckboxSetsWithoutClicking);
+        run("disabledCheckboxIsRefused", AgentTests::disabledCheckboxIsRefused);
+        run("disabledOrReadOnlyTextIsRefused", AgentTests::disabledOrReadOnlyTextIsRefused);
+        run("disabledListIsRefused", AgentTests::disabledListIsRefused);
+        run("disabledClickWarns", AgentTests::disabledClickWarns);
+        run("rowLookupFindsTheOneControl", AgentTests::rowLookupFindsTheOneControl);
+        run("rowLookupMissingRowIsNotFound", AgentTests::rowLookupMissingRowIsNotFound);
+        run("rowLookupAmbiguousIsAnError", AgentTests::rowLookupAmbiguousIsAnError);
+        run("comboSelectsByTrimmedTextIgnoringCase", AgentTests::comboSelectsByTrimmedTextIgnoringCase);
+        run("comboUnknownOptionReportsItems", AgentTests::comboUnknownOptionReportsItems);
+        run("disabledComboIsRefused", AgentTests::disabledComboIsRefused);
+        run("comboAlreadySelectedFiresNoAction", AgentTests::comboAlreadySelectedFiresNoAction);
+        run("rowCommandsRequireStrings", AgentTests::rowCommandsRequireStrings);
+        run("summarizeNamesTheRowNeverTheValue", AgentTests::summarizeNamesTheRowNeverTheValue);
         run("dump hides user names and passwords", AgentTests::dumpHidesCredentials);
         run("dump keeps text fields without a password field", AgentTests::dumpKeepsPlainText);
         run("get_text refuses user names and passwords", AgentTests::getTextRefusesCredentials);
@@ -652,13 +666,198 @@ public final class AgentTests {
         int[] actions = new int[1];
         box.addItemListener(e -> items[0]++);
         box.addActionListener(e -> actions[0]++);
-        WriteOps.applyCheckbox(box, true);
+        WriteOps.applyCheckbox(box, true, "box");
         check(box.isSelected(), "not selected");
         check(items[0] == 1 && actions[0] == 0, "items " + items[0] + " actions " + actions[0]);
-        WriteOps.applyCheckbox(box, true);
+        WriteOps.applyCheckbox(box, true, "box");
         check(items[0] == 1, "changed again");
-        WriteOps.applyCheckbox(box, false);
+        WriteOps.applyCheckbox(box, false, "box");
         check(!box.isSelected(), "still selected");
+    }
+
+    private static void checkDisabled(Runnable write) {
+        try {
+            write.run();
+            check(false, "expected ElementDisabledException");
+        } catch (ComponentLookup.ElementDisabledException e) {
+            // refused
+        }
+    }
+
+    private static void disabledCheckboxIsRefused() {
+        JCheckBox box = new JCheckBox();
+        box.setEnabled(false);
+        checkDisabled(() -> WriteOps.applyCheckbox(box, true, "box"));
+        check(!box.isSelected(), "state changed");
+        checkDisabled(() -> WriteOps.applyCheckbox(box, false, "box"));
+    }
+
+    private static void disabledOrReadOnlyTextIsRefused() {
+        JTextField disabled = new JTextField("old");
+        disabled.setEnabled(false);
+        checkDisabled(() -> WriteOps.applyText(disabled, "new", "field"));
+        check(disabled.getText().equals("old"), "disabled text changed");
+        JTextField readOnly = new JTextField("old");
+        readOnly.setEditable(false);
+        checkDisabled(() -> WriteOps.applyText(readOnly, "new", "field"));
+        check(readOnly.getText().equals("old"), "read-only text changed");
+    }
+
+    private static void disabledListIsRefused() {
+        JList<String> list = listOf("Phone 1", "Phone 2");
+        list.setEnabled(false);
+        checkDisabled(() -> WriteOps.selectItem(list, "Phone 2"));
+        checkDisabled(() -> WriteOps.selectItem(list, "nope"));
+        check(list.getSelectedIndex() == -1, "selection changed");
+    }
+
+    private static void disabledClickWarns() {
+        Logger logger = Logger.getLogger(WriteOps.class.getName());
+        List<LogRecord> records = new ArrayList<>();
+        Handler capture =
+                new Handler() {
+                    @Override
+                    public void publish(LogRecord record) {
+                        records.add(record);
+                    }
+
+                    @Override
+                    public void flush() {}
+
+                    @Override
+                    public void close() {}
+                };
+        logger.addHandler(capture);
+        try {
+            JButton button = new JButton();
+            WriteOps.warnIfDisabled(button, "OK");
+            check(records.isEmpty(), "enabled button logged");
+            button.setEnabled(false);
+            WriteOps.warnIfDisabled(button, "OK");
+            check(
+                    records.size() == 1 && records.get(0).getLevel() == Level.WARNING,
+                    "expected one WARNING, got " + records.size());
+        } finally {
+            logger.removeHandler(capture);
+        }
+    }
+
+    private static JPanel rowOf(String name, Component... controls) {
+        JPanel row = new JPanel();
+        row.setName(name);
+        for (Component control : controls) {
+            row.add(control);
+        }
+        return row;
+    }
+
+    private static <T extends Component> T inRow(JPanel root, String row, Class<T> type) {
+        return ComponentLookup.findInRow(List.of(root), row, type, "controls");
+    }
+
+    private static void rowLookupFindsTheOneControl() {
+        JPanel root = new JPanel();
+        JTextField field = new JTextField();
+        JComboBox<String> combo = new JComboBox<>(new String[] {"a"});
+        combo.setEditable(true);
+        JTextField beside = new JTextField();
+        root.add(rowOf("Socket port", field));
+        root.add(rowOf("Logging Level", combo, beside));
+        check(inRow(root, "SOCKET PORT", JTextField.class) == field, "field not found");
+        check(inRow(root, "logging level", JComboBox.class) == combo, "drop-down not found");
+        check(inRow(root, "Logging Level", JTextField.class) == beside, "editor counted");
+    }
+
+    private static void rowLookupMissingRowIsNotFound() {
+        JPanel root = new JPanel();
+        root.add(rowOf("Socket port", new JTextField()));
+        try {
+            inRow(root, "Socket", JTextField.class);
+            check(false, "expected ElementNotFoundException");
+        } catch (ComponentLookup.ElementNotFoundException e) {
+            check("no row named Socket".equals(e.getMessage()), e.getMessage());
+        }
+    }
+
+    private static void rowLookupAmbiguousIsAnError() {
+        JPanel root = new JPanel();
+        root.add(rowOf("Twice", new JTextField()));
+        root.add(rowOf("Twice", new JTextField()));
+        root.add(rowOf("Empty"));
+        root.add(rowOf("Two", new JTextField(), new JTextField()));
+        Map<String, String> expected =
+                Map.of(
+                        "Twice", "row Twice matches 2 components",
+                        "Empty", "row Empty holds 0 controls",
+                        "Two", "row Two holds 2 controls");
+        expected.forEach(
+                (row, message) -> {
+                    try {
+                        inRow(root, row, JTextField.class);
+                        check(false, "expected IllegalStateException for " + row);
+                    } catch (IllegalStateException e) {
+                        check(message.equals(e.getMessage()), e.getMessage());
+                    }
+                });
+    }
+
+    private static void comboSelectsByTrimmedTextIgnoringCase() {
+        JComboBox<String> words = new JComboBox<>(new String[] {"System", " Error "});
+        WriteOps.selectOption(words, "error", "row");
+        check(words.getSelectedIndex() == 1, "selected " + words.getSelectedIndex());
+        JComboBox<Integer> numbers = new JComboBox<>(new Integer[] {1, 4});
+        WriteOps.selectOption(numbers, " 4 ", "row");
+        check(numbers.getSelectedIndex() == 1, "selected " + numbers.getSelectedIndex());
+    }
+
+    private static void comboUnknownOptionReportsItems() {
+        JComboBox<String> combo = new JComboBox<>(new String[] {"System", " Error "});
+        try {
+            WriteOps.selectOption(combo, "Nothing", "row");
+            check(false, "expected ListNotFoundException");
+        } catch (ComponentLookup.ListNotFoundException e) {
+            check(e.items.equals(List.of("System", "Error")), "items " + e.items);
+        }
+        check(combo.getSelectedIndex() == 0, "selection changed");
+    }
+
+    private static void disabledComboIsRefused() {
+        JComboBox<String> combo = new JComboBox<>(new String[] {"a", "b"});
+        combo.setEnabled(false);
+        checkDisabled(() -> WriteOps.selectOption(combo, "b", "row"));
+        check(combo.getSelectedIndex() == 0, "selection changed");
+    }
+
+    private static void comboAlreadySelectedFiresNoAction() {
+        JComboBox<String> combo = new JComboBox<>(new String[] {"a", "b"});
+        int[] actions = new int[1];
+        combo.addActionListener(e -> actions[0]++);
+        WriteOps.selectOption(combo, "a", "row");
+        check(actions[0] == 0, "actions " + actions[0]);
+        WriteOps.selectOption(combo, "b", "row");
+        check(actions[0] == 1, "actions " + actions[0]);
+    }
+
+    private static void rowCommandsRequireStrings() {
+        for (String request :
+                List.of(
+                        "{\"cmd\":\"set_text_in_row\",\"row\":\"r\"}",
+                        "{\"cmd\":\"set_text_in_row\",\"value\":\"v\"}",
+                        "{\"cmd\":\"select_in_row\",\"row\":\"r\",\"item\":1}",
+                        "{\"cmd\":\"select_in_row\",\"item\":\"i\"}")) {
+            Object response = Protocol.dispatch(request);
+            check(
+                    response.toString().contains("error=bad_request"),
+                    "expected bad_request, got " + response);
+        }
+    }
+
+    private static void summarizeNamesTheRowNeverTheValue() {
+        String summary =
+                Protocol.summarize(
+                        "{\"cmd\":\"set_text_in_row\",\"row\":\"Socket port\","
+                                + "\"value\":\"s3cret\",\"window_id\":\"w1\"}");
+        check("set_text_in_row row=Socket port".equals(summary), summary);
     }
 
     private static void configTitle() {

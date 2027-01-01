@@ -6,10 +6,10 @@ resolve to the same function.
 Each function is `async def foo(dispatcher, ...)` and runs one command by
 sending its `agent_client.Request` through `dispatcher.send`. Errors are
 `agent_client.py`'s typed exceptions (`ElementNotFoundError`,
-`CredentialRefusedError`, `BadRequestError`, `UnknownCommandError`,
-`AgentError`, `ProtocolError`), propagated unchanged -- this module does not
-re-translate them, except that `click`'s candidate-label fallback below
-branches on `ElementNotFoundError` specifically.
+`ElementDisabledError`, `CredentialRefusedError`, `BadRequestError`,
+`UnknownCommandError`, `AgentError`, `ProtocolError`), propagated unchanged --
+this module does not re-translate them, except that `click`'s candidate-label
+fallback below branches on `ElementNotFoundError` specifically.
 
 `ACTIONS` maps action names to these functions, for callers that select an
 action by name (config rules, delegate JSON, plugins) rather than calling it
@@ -35,9 +35,11 @@ from ibcontroller.agent_client import (
     GetText,
     MenuItemExists,
     NavigateMenu,
+    SelectInRow,
     SelectList,
     SetCheckbox,
     SetText,
+    SetTextInRow,
     SetTextNearLabel,
     WindowInfo,
 )
@@ -116,7 +118,8 @@ async def select_list(
     first list found when no `window_id`), matching the whole text ignoring
     case and surrounding whitespace. Raises `ElementNotFoundError` when there
     is no list (`items` is `None`) or no matching entry (`items` holds the
-    entries, in list order), and `WindowGoneError` for a stale `window_id`.
+    entries, in list order), `ElementDisabledError` when the list is disabled,
+    and `WindowGoneError` for a stale `window_id`.
     The caller clicks `OK` itself. Not fire-and-forget: the selection is set
     when the call returns."""
     await dispatcher.send(SelectList(item, window_id))
@@ -158,6 +161,34 @@ async def type_text_near_label(
     plain string, same contract as `type_text`. `window_id`, if given,
     scopes the action to one window."""
     await dispatcher.send(SetTextNearLabel(label, index, value, window_id))
+
+
+async def type_text_in_row(
+    dispatcher: Dispatcher,
+    row: str,
+    value: str | Secret,
+    *,
+    window_id: str | None = None,
+) -> None:
+    """Sets the text of the field in the row named `row`, for fields with no
+    accessible name of their own. `value` may be a `Secret` or a plain string,
+    same contract as `type_text`. `window_id`, if given, scopes the action to
+    one window."""
+    await dispatcher.send(SetTextInRow(row, value, window_id))
+
+
+async def select_in_row(
+    dispatcher: Dispatcher,
+    row: str,
+    item: str,
+    *,
+    window_id: str | None = None,
+) -> None:
+    """Selects the option equal to `item` in the drop-down of the row named
+    `row`. Raises `ElementNotFoundError` when the row is missing or has no such
+    option; its `items` holds the options in the latter case. `window_id`, if
+    given, scopes the action to one window."""
+    await dispatcher.send(SelectInRow(row, item, window_id))
 
 
 async def navigate_menu(
@@ -297,6 +328,8 @@ ACTIONS: dict[str, Callable[..., Awaitable[object]]] = {
     "navigate_menu": navigate_menu,
     "expand_tree": expand_tree,
     "type_text_near_label": type_text_near_label,
+    "type_text_in_row": type_text_in_row,
+    "select_in_row": select_in_row,
     "menu_item_exists": menu_item_exists,
     "dump": dump,
 }

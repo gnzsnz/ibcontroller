@@ -91,6 +91,7 @@ from ibcontroller.agent_client import (
     AgentError,
     Component,
     CredentialRefusedError,
+    ElementDisabledError,
     ElementNotFoundError,
     WindowGoneError,
 )
@@ -676,7 +677,7 @@ class LoginManager:
             return None
         try:
             await self._fill_credentials_and_submit()
-        except (ElementNotFoundError, WindowGoneError) as exc:
+        except (ElementNotFoundError, ElementDisabledError, WindowGoneError) as exc:
             logger.warning("IBController > re-login failed, still waiting: %s", exc)
         return None
 
@@ -805,6 +806,13 @@ class LoginManager:
                     "no device list in the window",
                     device,
                 )
+            return False
+        except ElementDisabledError as exc:
+            logger.error(
+                "IBController > could not select second factor device %r: %s",
+                device,
+                exc,
+            )
             return False
         except WindowGoneError:
             logger.warning(

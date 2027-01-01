@@ -4,12 +4,14 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.Window;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.accessibility.AccessibleContext;
 import javax.swing.AbstractButton;
+import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -26,12 +28,13 @@ import javax.swing.tree.TreeModel;
 import javax.swing.tree.TreePath;
 
 /**
- * {@code SET_TEXT}/{@code CLICK}/{@code SET_CHECKBOX}/{@code SELECT_LIST}, EDT-dispatched (Java
- * Agent document sec 03, sec 05, sec 07).
+ * {@code SET_TEXT}/{@code CLICK}/{@code SET_CHECKBOX}/{@code SELECT_LIST} and the row writes,
+ * EDT-dispatched (Java Agent document sec 03, sec 05, sec 07).
  *
- * <p>{@code SET_TEXT}/{@code SET_CHECKBOX}/{@code SELECT_LIST} change state directly on the EDT
- * ({@code invokeAndWait}, {@link ComponentLookup#runOnEdt}) and never click, so none opens a
- * modal dialog and the caller can trust the response immediately. {@code CLICK} and
+ * <p>{@code SET_TEXT}/{@code SET_CHECKBOX}/{@code SELECT_LIST} and the row writes change state
+ * directly on the EDT ({@code invokeAndWait}, {@link ComponentLookup#runOnEdt}) and never click,
+ * so none opens a modal dialog and the caller can trust the response immediately. These state
+ * writes, and the near-label text write, refuse a disabled control or a read-only text field. {@code CLICK} and
  * {@code NAVIGATE_MENU} defer the click. {@code CLICK}'s lookup is still {@code invokeAndWait} (so a missing
  * target fails fast), but the actual {@code doClick()} is {@code invokeLater} -- it may open a
  * modal that blocks the EDT, so waiting synchronously for it risks deadlock; the caller confirms
@@ -90,7 +93,7 @@ final class WriteOps {
                         error[0] = new ComponentLookup.ElementNotFoundException(target);
                         return;
                     }
-                    textComponent.setText(value);
+                    applyText(textComponent, value, target);
                 });
         if (error[0] != null) {
             throw error[0];
@@ -107,16 +110,32 @@ final class WriteOps {
                         error[0] = new ComponentLookup.ElementNotFoundException(target);
                         return;
                     }
-                    applyCheckbox(button, checked);
+                    applyCheckbox(button, checked, target);
                 });
         if (error[0] != null) {
             throw error[0];
         }
     }
 
+    /** Writes the text unless the field is disabled or read-only. The value stays out of the
+     * error message because it can be a credential. */
+    static void applyText(JTextComponent field, String value, String target) {
+        if (!field.isEnabled()) {
+            throw new ComponentLookup.ElementDisabledException(target + " is disabled");
+        }
+        if (!field.isEditable()) {
+            throw new ComponentLookup.ElementDisabledException(target + " is not editable");
+        }
+        field.setText(value);
+    }
+
     /** Sets the state directly, only when it differs; never clicks, so no confirmation modal
-     * a click would trigger can open. */
-    static void applyCheckbox(AbstractButton button, boolean checked) {
+     * a click would trigger can open. A disabled button is refused even when it already holds
+     * the state. */
+    static void applyCheckbox(AbstractButton button, boolean checked, String target) {
+        if (!button.isEnabled()) {
+            throw new ComponentLookup.ElementDisabledException(target + " is disabled");
+        }
         if (button.isSelected() != checked) {
             button.setSelected(checked);
         }
@@ -172,10 +191,14 @@ final class WriteOps {
      * Selects the first entry whose trimmed text matches {@code item} as a whole, ignoring
      * case, and returns its index.
      *
+     * @throws ComponentLookup.ElementDisabledException when the list is disabled
      * @throws ComponentLookup.ListNotFoundException when no entry matches; carries every
      *     entry's trimmed text in list order
      */
     static int selectItem(JList<?> list, String item) {
+        if (!list.isEnabled()) {
+            throw new ComponentLookup.ElementDisabledException("list is disabled");
+        }
         ListModel<?> model = list.getModel();
         List<String> items = new ArrayList<>();
         for (int i = 0; i < model.getSize(); i++) {
@@ -190,6 +213,66 @@ final class WriteOps {
         throw new ComponentLookup.ListNotFoundException("no list item equal to " + item, items);
     }
 
+    static void setTextInRow(String row, String value, String windowId) {
+        Window scope = resolveScope(windowId);
+        ComponentLookup.runOnEdt(
+                () -> {
+                    JTextField field =
+                            ComponentLookup.findInRow(
+                                    rowRoots(scope), row, JTextField.class, "text fields");
+                    applyText(field, value, row);
+                });
+    }
+
+    static void selectInRow(String row, String item, String windowId) {
+        Window scope = resolveScope(windowId);
+        ComponentLookup.runOnEdt(
+                () -> {
+                    JComboBox<?> combo =
+                            ComponentLookup.findInRow(
+                                    rowRoots(scope), row, JComboBox.class, "drop-downs");
+                    selectOption(combo, item, row);
+                });
+    }
+
+    /** {@code scope} alone, or every displayable window when it is {@code null}. */
+    private static List<Window> rowRoots(Window scope) {
+        if (scope != null) {
+            return List.of(scope);
+        }
+        return Arrays.stream(Window.getWindows()).filter(Window::isDisplayable).toList();
+    }
+
+    /**
+     * Selects the first option whose trimmed text matches {@code item} as a whole, ignoring
+     * case. Options are matched on {@code toString()} because item classes differ between
+     * drop-downs. An option already shown is not selected again, so no action event fires.
+     *
+     * @throws ComponentLookup.ElementDisabledException when the drop-down is disabled
+     * @throws ComponentLookup.ListNotFoundException when no option matches; carries every
+     *     option's trimmed text in order
+     */
+    static void selectOption(JComboBox<?> combo, String item, String row) {
+        if (!combo.isEnabled()) {
+            throw new ComponentLookup.ElementDisabledException(row + " is disabled");
+        }
+        List<String> options = new ArrayList<>();
+        for (int i = 0; i < combo.getItemCount(); i++) {
+            options.add(String.valueOf(combo.getItemAt(i)).strip());
+        }
+        for (int i = 0; i < options.size(); i++) {
+            if (ComponentLookup.labelMatches(item, options.get(i))) {
+                if (combo.getSelectedIndex() != i) {
+                    combo.setSelectedIndex(i);
+                }
+                return;
+            }
+        }
+        throw new ComponentLookup.ListNotFoundException(
+                "no option equal to " + item + " in row " + row + "; available: " + options,
+                options);
+    }
+
     static void click(String target, String windowId) {
         Window scope = resolveScope(windowId);
         RuntimeException[] error = new RuntimeException[1];
@@ -201,12 +284,20 @@ final class WriteOps {
                         error[0] = new ComponentLookup.ElementNotFoundException(target);
                         return;
                     }
+                    warnIfDisabled(button, target);
                     found[0] = button;
                 });
         if (error[0] != null) {
             throw error[0];
         }
         deferClick(found[0], target);
+    }
+
+    /** A click is never refused, but on a disabled button it does nothing, so say so. */
+    static void warnIfDisabled(AbstractButton button, String target) {
+        if (!button.isEnabled()) {
+            LOG.warning("click on a disabled button: " + target);
+        }
     }
 
     /**
@@ -483,7 +574,7 @@ final class WriteOps {
                         error[0] = new ComponentLookup.ElementNotFoundException(labelText);
                         return;
                     }
-                    field.setText(value);
+                    applyText(field, value, labelText);
                 });
         if (error[0] != null) {
             throw error[0];

@@ -35,13 +35,19 @@ class AgentClientError(TransientError):
 class ElementNotFoundError(AgentClientError):
     """The target component could not be found (agent error code `not_found`).
 
-    `items` is set only for `select_list` when the list exists but has no such
-    entry: the entries shown, in list order. `None` otherwise.
+    `items` is set only for `select_list` and `select_in_row` when the list or
+    drop-down exists but has no such entry: the entries it holds, in order.
+    `None` otherwise.
     """
 
     def __init__(self, detail: str = "", items: list[str] | None = None) -> None:
         super().__init__(detail)
         self.items = items
+
+
+class ElementDisabledError(AgentClientError):
+    """The target exists but is disabled, or is a read-only text field (agent
+    error code `disabled`). Nothing was written."""
 
 
 class CredentialRefusedError(AgentClientError):
@@ -89,6 +95,7 @@ _EXCERPT_LIMIT = 300  # raw wire data embedded in an error message
 
 _ERROR_CODES: dict[str, type[AgentClientError]] = {
     "not_found": ElementNotFoundError,
+    "disabled": ElementDisabledError,
     "refused_credential_field": CredentialRefusedError,
     "bad_request": BadRequestError,
     "unknown_command": UnknownCommandError,
@@ -411,6 +418,30 @@ class SetTextNearLabel(_Ack):
     label: str
     index: int
     value: str | Secret
+    window_id: str | None = None
+
+
+@attrs.define(frozen=True)
+class SetTextInRow(_Ack):
+    """Sets the text of the one text field in the row named `row`, for fields
+    with no accessible name of their own. `value` may be a `Secret` or a plain
+    string. `window_id`, if given, scopes the search to one window."""
+
+    cmd: ClassVar[str] = "set_text_in_row"
+    row: str
+    value: str | Secret
+    window_id: str | None = None
+
+
+@attrs.define(frozen=True)
+class SelectInRow(_Ack):
+    """Selects the option equal to `item` (whole text, ignoring case and
+    surrounding whitespace) in the one drop-down of the row named `row`.
+    `window_id`, if given, scopes the search to one window."""
+
+    cmd: ClassVar[str] = "select_in_row"
+    row: str
+    item: str
     window_id: str | None = None
 
 

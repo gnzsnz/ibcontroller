@@ -274,6 +274,8 @@ def test_actions_table_contains_the_real_vocabulary_only():
         "navigate_menu",
         "expand_tree",
         "type_text_near_label",
+        "type_text_in_row",
+        "select_in_row",
         "menu_item_exists",
         "dump",
     }

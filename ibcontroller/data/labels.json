@@ -110,6 +110,8 @@
       "read_only_api": "Read-Only API",
       "socket_port": "Socket port",
       "master_api_client_id": "Master API client ID",
+      "logging_level": "Logging Level",
+      "download_execution_reports": "Download execution reports",
       "send_market_data_in_lots_us_stocks": "Send market data in lots for US stocks for dual-mode API clients (Not recommended).",
       "api_precautions_bypass_order_precautions": "Bypass Order Precautions for API Orders",
       "api_precautions_bypass_bond_warning": "Bypass Bond warning for API Orders.",

@@ -1340,6 +1340,27 @@ async def test_tws_failed_relogin_does_not_end_the_login_wait(
     assert fills == 2  # the relogin was attempted
 
 
+async def test_tws_disabled_field_relogin_does_not_end_the_login_wait(
+    sock_path, event_sock_path, monkeypatch
+):
+    """A resubmit that finds a disabled field is logged, not fatal."""
+    calls: list[dict] = []
+    base = _tracking_responder(calls)
+    fills = 0
+
+    def responder(request):
+        nonlocal fills
+        if request.get("cmd") == "set_text" and request.get("target") == "Username":
+            fills += 1
+            if fills > 1:  # only the relogin fails
+                calls.append(request)
+                return {"ok": False, "error": "disabled", "detail": "is disabled"}
+        return base(request)
+
+    await _late_close_run(sock_path, event_sock_path, monkeypatch, calls, responder)
+    assert fills == 2  # the relogin was attempted
+
+
 async def test_gateway_late_2fa_close_without_relogin_keeps_waiting(
     sock_path, event_sock_path
 ):
@@ -2200,6 +2221,24 @@ async def test_device_list_missing_logs_error(sock_path, event_sock_path, caplog
     messages = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
     assert any("no device list" in m for m in messages)
     assert not _ok_clicks(calls)
+
+
+async def test_disabled_device_list_logs_error_and_skips_ok(
+    sock_path, event_sock_path, caplog
+):
+    calls: list[dict] = []
+    manager = await _gateway_device_run(
+        sock_path,
+        event_sock_path,
+        _device_responder(
+            calls, select_error={"error": "disabled", "detail": "list is disabled"}
+        ),
+        second_factor_device="IB Key",
+    )
+    messages = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert any("'IB Key'" in m and "list is disabled" in m for m in messages)
+    assert not _ok_clicks(calls)
+    assert manager.state is LoginState.LOGGED_IN
 
 
 async def test_device_ok_button_missing_logs_error(sock_path, event_sock_path, caplog):

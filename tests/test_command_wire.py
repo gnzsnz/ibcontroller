@@ -15,9 +15,11 @@ from ibcontroller.agent_client import (
     GetText,
     MenuItemExists,
     NavigateMenu,
+    SelectInRow,
     SelectList,
     SetCheckbox,
     SetText,
+    SetTextInRow,
     SetTextNearLabel,
 )
 from tests.fakes import FakeCommandServer
@@ -122,6 +124,46 @@ _CASES = [
             "value": "s3cret",
             "window_id": "w1",
         },
+        _OK,
+    ),
+    (
+        "set_text_in_row",
+        lambda c: c.request(SetTextInRow("Socket port", "7497", "w1")),
+        {
+            "cmd": "set_text_in_row",
+            "row": "Socket port",
+            "value": "7497",
+            "window_id": "w1",
+        },
+        _OK,
+    ),
+    (
+        "set_text_in_row-unscoped",
+        lambda c: c.request(SetTextInRow("Socket port", "7497")),
+        {"cmd": "set_text_in_row", "row": "Socket port", "value": "7497"},
+        _OK,
+    ),
+    (
+        "set_text_in_row-secret",
+        lambda c: c.request(SetTextInRow("Row", Secret("s3cret"), "w1")),
+        {"cmd": "set_text_in_row", "row": "Row", "value": "s3cret", "window_id": "w1"},
+        _OK,
+    ),
+    (
+        "select_in_row",
+        lambda c: c.request(SelectInRow("Logging Level", "Error", "w1")),
+        {
+            "cmd": "select_in_row",
+            "row": "Logging Level",
+            "item": "Error",
+            "window_id": "w1",
+        },
+        _OK,
+    ),
+    (
+        "select_in_row-unscoped",
+        lambda c: c.request(SelectInRow("Logging Level", "Error")),
+        {"cmd": "select_in_row", "row": "Logging Level", "item": "Error"},
         _OK,
     ),
     (

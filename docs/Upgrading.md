@@ -7,19 +7,26 @@
 | Was | Now | What happens if you do nothing |
 | --- | --- | --- |
 | `socket_port_confirmation` (`IBKR_SOCKET_PORT_CONFIRMATION`) with the modes `off` (default), `on` and `no` | The modes `manual` (default), `yes` and `no`: `off` is now `manual`, `on` is now `yes` | `on`, `off`, `true` and `false` are a startup error (exit 78) that lists the valid modes. `no` in the file and `yes` in the environment work as before. `no` in the environment now clicks "No"; it used to leave the pop-up open. |
+| A custom `[[setting]]` may be named `logging_level` or `download_execution_reports` | Both names are catalog settings | Such a custom entry is a startup error (exit 78). Rename it, or delete it and keep the `[ibkr]` value. |
 
 ### New
 
 - Passkey: when the second factor screen asks for a Passkey, login clicks `Authenticate >` for you. You still answer the Passkey check. See [Configuration](Configuration.md#passkey).
+- Settings `logging_level` and `download_execution_reports` (TWS only). See [Configuration](Configuration.md).
+- `[[setting]]` actions `choice` (drop-down) and `type_text_in_row` (field found by row name).
 
 ### Changed
 
 - Fewer `unhandled unprompted window` lines at `INFO`. Windows that every run shows (login, main window, splash, 2FA, Global Configuration) are now logged at `DEBUG`; an unknown dialog is still logged at `INFO`.
+- A setting whose control is disabled, or is a read-only field, now logs an `ERROR` and is skipped. It used to be written and reported as applied.
+- A click on a disabled button logs a `WARNING`.
+- `socket_port` and `master_api_client_id` are found by row name, not by position. A missing row logs an `ERROR`.
 
 ### Fixed
 
 - A dialog mode named `yes`, `no`, `true` or `false` can be selected from the environment. The word was always read as `on` or `off`, so `IBKR_SOCKET_PORT_CONFIRMATION=no` did not click "No".
 - `password_expiry_warning = "on"` dismisses only the "Your password will expire in" notice. The expired and locked-out notices have the same title and were dismissed too; they now stay on screen.
+- A disabled `Auto restart` radio no longer turns a restart time into a logoff time (gitea #178).
 
 ## From v0.2.0 to v0.2.1
 

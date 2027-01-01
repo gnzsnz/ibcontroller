@@ -5,7 +5,8 @@ Drives IBKR's Global Configuration dialog: open it, navigate to a section,
 set a value, repeat for every setting with a value, then click "OK" once to
 commit and close. A plain sequence, not a state machine -- built on the same
 `actions.py` primitives (`navigate_menu`, `expand_tree`, `toggle`, `type_text`,
-`type_text_near_label`, `click`) every other domain uses.
+`type_text_near_label`, `type_text_in_row`, `select_in_row`, `click`) every other
+domain uses.
 
 A setting is a `SettingEntry`, data and not code: a name, where the control
 is (`tree_path`, `label` or `label_ref`) and an `action`. The bundled
@@ -16,15 +17,15 @@ action at startup. A setting with no value is left alone -- the deliberate
 three-state (set/clear/leave-unchanged) mechanism, matching IBC's own
 `config.ini` semantics for yes/no settings.
 
-Five actions are supported: `toggle` (a bool), `type_text` and
-`type_text_near_label` (a string), `auto_restart_time` and `auto_logoff_time`
+Seven actions are supported: `toggle` (a bool), `type_text`,
+`type_text_near_label`, `type_text_in_row` and `choice` (a string; for the last
+two the label is the row name), `auto_restart_time` and `auto_logoff_time`
 (an `"hh:mm AM/PM"` string; each one drives three writes: the time field, the
 AM/PM radio and the "Auto restart"/"Auto logoff" radio, see `_parse_time_ampm`).
 Both time settings share the Lock and Exit radio pair, so the catalog lists
 `auto_logoff_time` before `auto_restart_time`: choices keep catalog order, the
 last one applied wins the radio group, matching IBC's stated precedence.
-Button-press entries with no value and dropdown (`JComboBox`) controls are not
-supported yet.
+Button-press entries with no value are not supported yet.
 
 `apply_settings` applies at instance startup only, before or around Login.
 Each entry's failure is caught and logged independently, so one bad entry
@@ -47,13 +48,16 @@ from ibcontroller.actions import (
     dump,
     expand_tree,
     navigate_menu,
+    select_in_row,
     toggle,
     type_text,
+    type_text_in_row,
     type_text_near_label,
     wait_for_window,
 )
 from ibcontroller.agent_client import (
     AgentError,
+    ElementDisabledError,
     ElementNotFoundError,
     ProtocolError,
     WindowGoneError,
@@ -69,7 +73,9 @@ logger = logging.getLogger(__name__)
 
 _NOON_HOUR = 12  # datetime.hour is 0-23; below this is AM, at/above is PM
 _TIME_ACTIONS = frozenset({"auto_restart_time", "auto_logoff_time"})
-_TEXT_ACTIONS = frozenset({"type_text", "type_text_near_label"})
+_TEXT_ACTIONS = frozenset(
+    {"type_text", "type_text_near_label", "type_text_in_row", "choice"}
+)
 _ACTIONS = _TIME_ACTIONS | _TEXT_ACTIONS | {"toggle"}
 
 _DIALOG_CLOSE_TIMEOUT = 5.0
@@ -426,10 +432,11 @@ async def _apply_time(
     value: str,
     window_id: str | None,
 ) -> None:
-    """Writes an `auto_restart_time`/`auto_logoff_time` value: the time field,
-    the AM/PM radio and the enable radio. Unlike every other action these
-    already know all their controls (via `labels.settings.controls`), so the
-    entry names none."""
+    """Writes an `auto_restart_time`/`auto_logoff_time` value: the enable radio,
+    the AM/PM radio, then the time field. The radio goes first so that a
+    disabled one fails the entry before anything is written. Unlike every other
+    action these already know all their controls (via `labels.settings.controls`),
+    so the entry names none."""
     time_str, ampm = _parse_time_ampm(value, setting_name=entry.name)
     restart_time_label = _resolve_control(labels.settings, "auto_restart_time_label")
     logoff_time_label = _resolve_control(labels.settings, "auto_logoff_time_label")
@@ -447,6 +454,8 @@ async def _apply_time(
         if is_restart
         else (logoff_time_label, restart_time_label)
     )
+    await toggle(dispatcher, enable_label, True, window_id=window_id)
+    await toggle(dispatcher, ampm_label, True, window_id=window_id)
     try:
         await type_text_near_label(
             dispatcher, first_label, entry.field_index, time_str, window_id=window_id
@@ -455,8 +464,6 @@ async def _apply_time(
         await type_text_near_label(
             dispatcher, second_label, entry.field_index, time_str, window_id=window_id
         )
-    await toggle(dispatcher, ampm_label, True, window_id=window_id)
-    await toggle(dispatcher, enable_label, True, window_id=window_id)
 
 
 async def apply_settings(
@@ -474,9 +481,10 @@ async def apply_settings(
     value), scopes every action below to the one Configuration dialog it
     opened.
 
-    Each entry's own `SettingsError`/`ElementNotFoundError`/`AgentError` is
-    caught, logged, and skipped independently, so one bad entry costs exactly
-    that entry, not the ones after it. `WindowGoneError` and `ProtocolError`
+    Each entry's own `SettingsError`/`ElementNotFoundError`/
+    `ElementDisabledError`/`AgentError` is caught, logged, and skipped
+    independently, so one bad entry costs exactly that entry, not the ones after it.
+    `WindowGoneError` and `ProtocolError`
     (the dialog or the agent is gone) propagate and end the loop."""
     for choice in choices:
         entry, value = choice.entry, choice.value
@@ -496,7 +504,13 @@ async def apply_settings(
                 await toggle(dispatcher, label, bool(value), window_id=window_id)
             elif entry.action == "type_text":
                 await type_text(dispatcher, label, str(value), window_id=window_id)
-            else:  # type_text_near_label
+            elif entry.action == "type_text_in_row":
+                await type_text_in_row(
+                    dispatcher, label, str(value), window_id=window_id
+                )
+            elif entry.action == "choice":
+                await select_in_row(dispatcher, label, str(value), window_id=window_id)
+            elif entry.action == "type_text_near_label":
                 await type_text_near_label(
                     dispatcher,
                     label,
@@ -504,7 +518,12 @@ async def apply_settings(
                     str(value),
                     window_id=window_id,
                 )
-        except (SettingsError, ElementNotFoundError, AgentError) as exc:
+        except (
+            SettingsError,
+            ElementNotFoundError,
+            ElementDisabledError,
+            AgentError,
+        ) as exc:
             logger.error(
                 "IBController > settings: %s failed -- skipping: %s", entry.name, exc
             )
