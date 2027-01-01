@@ -296,6 +296,8 @@ value is left as it is in Gateway/TWS (leave-unchanged, as IBC's empty value).
 | `read_only_api` | `true`/`false` | API/Settings "Read-Only API". |
 | `socket_port` | number or text | API/Settings "Socket port". IBKR defaults: 7496 TWS live, 7497 TWS paper, 4001 Gateway live, 4002 Gateway paper. On TWS, changing it opens a confirmation dialog after OK, see `socket_port_confirmation`. |
 | `master_api_client_id` | number or text | API/Settings "Master API client ID". |
+| `logging_level` | `"System"`, `"Error"`, `"Warning"`, `"Info"`, `"Detail"` | API/Settings "Logging Level". |
+| `download_execution_reports` | `"Today"`, `"All Available"` | API/Settings "Download execution reports". TWS only: Gateway logs an `ERROR` and skips it. |
 | `send_market_data_in_lots_us_stocks` | `true`/`false` | API/Settings, lots for US stocks. |
 | `api_precautions_bypass_order_precautions` | `true`/`false` | API/Precautions: bypass the order precautions for API orders. |
 | `api_precautions_bypass_bond_warning` | `true`/`false` | API/Precautions: bypass the bond warning for API orders. |
@@ -315,7 +317,8 @@ value is left as it is in Gateway/TWS (leave-unchanged, as IBC's empty value).
   Custom `[[setting]]` entries follow the catalog entries, in file order.
   Each applied setting is logged with its value and source (`file` or `env`).
 - `[[setting]]` adds a setting the catalog lacks: `name`, `tree_path`, `action` (`toggle`,
-  `type_text`, `type_text_near_label`, `auto_restart_time`, `auto_logoff_time`) and the control by
+  `type_text`, `type_text_in_row`, `choice`, `type_text_near_label`, `auto_restart_time`,
+  `auto_logoff_time`) and the control by
   exactly one of `label` (literal) or `label_ref` (a name in `labels.json`'s
   `settings.controls`); the two time actions take neither, they know their controls.
   `type_text_near_label` also takes `field_index` (0-based) for a field with no label of its
@@ -323,6 +326,21 @@ value is left as it is in Gateway/TWS (leave-unchanged, as IBC's empty value).
   label, in the order they appear. The
   entry's value comes from `[ibkr]` like any other; a custom setting with no value
   is logged as a warning at startup and left untouched. A custom name cannot reuse a catalog name.
+  For `choice` and `type_text_in_row` the label is the row's visible text. A `choice` value
+  is the text of an option; an unknown one logs an `ERROR` that lists the available options.
+  Entries with `field_index` keep working, but `type_text_in_row` is recommended over
+  `type_text_near_label`. A `choice` entry, here for a drop-down of your own:
+
+  ```toml
+  [ibkr]
+  my_drop_down = "Option text"
+
+  [[setting]]
+  name = "my_drop_down"
+  tree_path = "API/Settings"
+  action = "choice"
+  label = "Row text of the drop-down"
+  ```
 - Settings that moved or were removed since v0.1.x: see [Upgrading](Upgrading.md).
 
 When no setting has a value (the default configuration), the Global Configuration dialog is

@@ -35,9 +35,11 @@ from ibcontroller.agent_client import (
     GetText,
     MenuItemExists,
     NavigateMenu,
+    SelectInRow,
     SelectList,
     SetCheckbox,
     SetText,
+    SetTextInRow,
     SetTextNearLabel,
     WindowInfo,
 )
@@ -159,6 +161,34 @@ async def type_text_near_label(
     plain string, same contract as `type_text`. `window_id`, if given,
     scopes the action to one window."""
     await dispatcher.send(SetTextNearLabel(label, index, value, window_id))
+
+
+async def type_text_in_row(
+    dispatcher: Dispatcher,
+    row: str,
+    value: str | Secret,
+    *,
+    window_id: str | None = None,
+) -> None:
+    """Sets the text of the field in the row named `row`, for fields with no
+    accessible name of their own. `value` may be a `Secret` or a plain string,
+    same contract as `type_text`. `window_id`, if given, scopes the action to
+    one window."""
+    await dispatcher.send(SetTextInRow(row, value, window_id))
+
+
+async def select_in_row(
+    dispatcher: Dispatcher,
+    row: str,
+    item: str,
+    *,
+    window_id: str | None = None,
+) -> None:
+    """Selects the option equal to `item` in the drop-down of the row named
+    `row`. Raises `ElementNotFoundError` when the row is missing or has no such
+    option; its `items` holds the options in the latter case. `window_id`, if
+    given, scopes the action to one window."""
+    await dispatcher.send(SelectInRow(row, item, window_id))
 
 
 async def navigate_menu(
@@ -298,6 +328,8 @@ ACTIONS: dict[str, Callable[..., Awaitable[object]]] = {
     "navigate_menu": navigate_menu,
     "expand_tree": expand_tree,
     "type_text_near_label": type_text_near_label,
+    "type_text_in_row": type_text_in_row,
+    "select_in_row": select_in_row,
     "menu_item_exists": menu_item_exists,
     "dump": dump,
 }

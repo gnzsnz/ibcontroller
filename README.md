@@ -343,6 +343,8 @@ The value is checked at startup, a wrong one stops the run with an error naming 
 | `read_only_api` | `true`/`false` | API/Settings "Read-Only API". |
 | `socket_port` | number or text | API/Settings "Socket port". IBKR defaults: 7496 TWS live, 7497 TWS paper, 4001 Gateway live, 4002 Gateway paper. On TWS, changing it opens a confirmation dialog after OK, see `socket_port_confirmation`. |
 | `master_api_client_id` | number or text | API/Settings "Master API client ID". |
+| `logging_level` | `"System"`, `"Error"`, `"Warning"`, `"Info"`, `"Detail"` | API/Settings "Logging Level". |
+| `download_execution_reports` | `"Today"`, `"All Available"` | API/Settings "Download execution reports". TWS only: Gateway logs an `ERROR` and skips it. |
 | `send_market_data_in_lots_us_stocks` | `true`/`false` | API/Settings, lots for US stocks. |
 | `api_precautions_bypass_order_precautions` | `true`/`false` | API/Precautions: bypass the order precautions for API orders. |
 | `api_precautions_bypass_bond_warning` | `true`/`false` | API/Precautions: bypass the bond warning for API orders. |
@@ -375,11 +377,16 @@ my_checkbox_setting = true
 [[setting]]
 name = "my_checkbox_setting"
 tree_path = "API/Settings"                # Global Configuration's own tree, section by section
-action = "toggle"                         # "toggle" | "type_text" | "type_text_near_label"
+action = "toggle"                         # "toggle" | "type_text" | "type_text_in_row" | "choice" | "type_text_near_label"
 label = "Label of the checkbox"  # a literal label...
 # label_ref = "my_label"                 # ...or a name from labels.json's settings.controls map
 field_index = 0                           # only type_text_near_label: 0-based, picks the field among the label's group of text fields
 ```
+
+For `choice` and `type_text_in_row` the label is the row's visible text. A `choice` value is
+the text of an option; an unknown one logs an `ERROR` that lists the available options.
+Entries with `field_index` keep working, but `type_text_in_row` is recommended over
+`type_text_near_label`.
 
 A custom name must not be the name of a catalog entry or of a dialog.
 

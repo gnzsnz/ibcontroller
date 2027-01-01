@@ -62,8 +62,8 @@ final class Protocol {
     /** Best-effort summary of a request line for the log -- omits values entirely (a
      * {@code set_text} value may be a credential; logging it on the Java side would bypass
      * Python's {@code Secret} redaction), keeps the command name and the target/label/path
-     * it operates on. Never logs values, never logs window titles or component text. */
-    private static String summarize(String line) {
+     * it operates on (or the row). Never logs values, never logs window titles or component text. */
+    static String summarize(String line) {
         String cmd = extractField(line, "cmd");
         String target = extractField(line, "target");
         if (target != null) {
@@ -72,6 +72,10 @@ final class Protocol {
         String label = extractField(line, "label");
         if (label != null) {
             return cmd + " label=" + label;
+        }
+        String row = extractField(line, "row");
+        if (row != null) {
+            return cmd + " row=" + row;
         }
         String path = extractField(line, "path");
         if (path != null) {
@@ -160,6 +164,12 @@ final class Protocol {
         if ("set_text_near_label".equals(cmd)) {
             return setTextNearLabelResponse(request);
         }
+        if ("set_text_in_row".equals(cmd)) {
+            return setTextInRowResponse(request);
+        }
+        if ("select_in_row".equals(cmd)) {
+            return selectInRowResponse(request);
+        }
         if ("menu_item_exists".equals(cmd)) {
             return menuItemExistsResponse(request);
         }
@@ -228,6 +238,48 @@ final class Protocol {
             return notFoundResponse(e);
         } catch (ComponentLookup.ElementDisabledException e) {
             return errorResponse("disabled", e.getMessage());
+        } catch (RuntimeException e) {
+            return errorResponse("agent_error", e.getMessage());
+        }
+    }
+
+    private static Map<String, Object> setTextInRowResponse(Map<String, Object> request) {
+        Object row = request.get("row");
+        Object value = request.get("value");
+        if (!(row instanceof String rowName) || !(value instanceof String valueString)) {
+            return errorResponse("bad_request", "row and value must both be strings");
+        }
+        try {
+            WriteOps.setTextInRow(rowName, valueString, windowId(request));
+            return okResponse();
+        } catch (ComponentLookup.WindowGoneException e) {
+            return errorResponse("window_gone", e.getMessage());
+        } catch (ComponentLookup.ElementDisabledException e) {
+            return errorResponse("disabled", e.getMessage());
+        } catch (ComponentLookup.ElementNotFoundException e) {
+            return errorResponse("not_found", e.getMessage());
+        } catch (RuntimeException e) {
+            return errorResponse("agent_error", e.getMessage());
+        }
+    }
+
+    private static Map<String, Object> selectInRowResponse(Map<String, Object> request) {
+        Object row = request.get("row");
+        Object item = request.get("item");
+        if (!(row instanceof String rowName) || !(item instanceof String itemText)) {
+            return errorResponse("bad_request", "row and item must both be strings");
+        }
+        try {
+            WriteOps.selectInRow(rowName, itemText, windowId(request));
+            return okResponse();
+        } catch (ComponentLookup.WindowGoneException e) {
+            return errorResponse("window_gone", e.getMessage());
+        } catch (ComponentLookup.ElementDisabledException e) {
+            return errorResponse("disabled", e.getMessage());
+        } catch (ComponentLookup.ElementNotFoundException e) {
+            return errorResponse("not_found", e.getMessage());
+        } catch (ComponentLookup.ListNotFoundException e) {
+            return notFoundResponse(e);
         } catch (RuntimeException e) {
             return errorResponse("agent_error", e.getMessage());
         }
