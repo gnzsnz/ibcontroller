@@ -2,7 +2,11 @@
 
 ## From v0.2.1 to v0.2.2
 
-No breaking changes.
+### Breaking changes
+
+| Was | Now | What happens if you do nothing |
+| --- | --- | --- |
+| `socket_port_confirmation` (`IBKR_SOCKET_PORT_CONFIRMATION`) with the modes `off` (default), `on` and `no` | The modes `manual` (default), `yes` and `no`: `off` is now `manual`, `on` is now `yes` | `on`, `off`, `true` and `false` are a startup error (exit 78) that lists the valid modes. `no` in the file and `yes` in the environment work as before. `no` in the environment now clicks "No"; it used to leave the pop-up open. |
 
 ### New
 
@@ -14,6 +18,7 @@ No breaking changes.
 
 ### Fixed
 
+- A dialog mode named `yes`, `no`, `true` or `false` can be selected from the environment. The word was always read as `on` or `off`, so `IBKR_SOCKET_PORT_CONFIRMATION=no` did not click "No".
 - `password_expiry_warning = "on"` dismisses only the "Your password will expire in" notice. The expired and locked-out notices have the same title and were dismissed too; they now stay on screen.
 
 ## From v0.2.0 to v0.2.1

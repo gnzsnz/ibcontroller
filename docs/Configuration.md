@@ -353,11 +353,11 @@ exit-progress dialogs.
 | `blind_trading` | off | "Order Preview" with "blind trading", or the confirmation text | clicks "Override and Transmit", else "Yes" |
 | `accept_incoming_connections` | manual | text "Accept incoming connection" (shown when an untrusted API client connects) | `accept` clicks "OK", else "Yes"; `reject` clicks "No"; `manual` leaves it to you |
 | `crypto_order_confirmation` | manual | title "Cryptocurrency order confirmation" (shown when a cryptocurrency order is placed) | `transmit` clicks "Transmit" (the order is placed with no check by you); `cancel` clicks "Cancel" (the order is dropped); `manual` leaves it to you |
-| `socket_port_confirmation` | off | text "apply the new socket port setting immediately" (TWS only, after the port changed) | `on` clicks "Yes" (port applies at once), `no` clicks "No" (applies at the next GUI restart) |
+| `socket_port_confirmation` | manual | text "apply the new socket port setting immediately" (TWS only, after the port changed) | `yes` clicks "Yes" (port applies at once); `no` clicks "No" (applies at the next GUI restart); `manual` leaves it to you |
 
 - Matching: see [Matching](#matching).
 - Candidate buttons are tried in order and the first one present is clicked.
-- An entry in a mode with no steps (`off`) leaves the dialog on screen for you.
+- An entry in a mode with no steps (`off`, `manual`) leaves the dialog on screen for you.
 - `blind_trading` and `crypto_order_confirmation` come from IBC's source and have not been
   checked against a live window. The text of
   `password_expiry_warning` comes from the Gateway and TWS program files; it has not been
@@ -368,6 +368,10 @@ exit-progress dialogs.
   boolean. It moved from `[ibcontroller]` to `[ibkr]` (see [Upgrading](Upgrading.md)); set it
   there or as `IBKR_ACCEPT_INCOMING_CONNECTIONS`. Rejecting every connection and listing the trusted
   IP addresses in the API settings is the more secure setup.
+- `socket_port_confirmation` takes the modes `manual`, `yes` and `no`, not a boolean.
+  `true`, `false`, `on` and `off` are a startup error.
+- In the environment `true`/`yes` select the mode `on` and `false`/`no` the mode `off`, in any
+  case. A mode with exactly that name wins, so `IBKR_SOCKET_PORT_CONFIRMATION=no` clicks "No".
 - Switch an entry by its name in `[ibkr]`; add your own with `[[dialog]]` in `ibcontroller.toml`.
   A `[dialog.modes]` table belongs to the most recent `[[dialog]]`, so moving the block moves
   the modes with it. The inline form `modes = { ... }` inside the `[[dialog]]` cannot detach.

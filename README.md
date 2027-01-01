@@ -316,8 +316,8 @@ handler recognises (default `OK`, `Close`, `Dismiss`).
 Pop-ups that are always handled the same simple way (match a window, click a button) are
 not in `labels.json`: they are entries of the bundled dialog catalog (`data/catalog.toml`).
 Today those are the non-brokerage-account warning and the auto-restart confirmation, both
-handled automatically; the password-expiry notice, blind-trading confirmation and the TWS
-socket-port confirmation ship switched off; incoming connections and crypto order confirmation
+handled automatically; the password-expiry notice and blind-trading confirmation ship switched
+off; incoming connections, crypto order confirmation and the TWS socket-port confirmation
 default to `manual`, which leaves the dialog to you. Matching: windows by substring, controls by
 whole label, case never matters; see [Matching](./docs/Configuration.md#matching). Switch an entry
 with its name in `[ibkr]` and add your own with `[[dialog]]` in `ibcontroller.toml`. Some entries

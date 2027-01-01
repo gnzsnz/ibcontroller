@@ -198,12 +198,16 @@ class DialogChoice:
 def _mode_for(entry: DialogEntry, value: object, source: str) -> str:
     """Maps a configured value to one of the entry's modes: a boolean is `on` or
     `off`, a string is a mode name, ignoring case. From the environment
-    `true`/`yes` and `false`/`no` count as booleans."""
-    if source == "env" and isinstance(value, str):
-        word = value.strip().casefold()
-        if word in ENV_TRUE | ENV_FALSE:
-            value = word in ENV_TRUE
+    `true`/`yes` and `false`/`no` count as booleans, unless the entry has a mode
+    of that name."""
     where = f"dialog {entry.name!r} ({source})"
+    if isinstance(value, str):
+        word = value.strip().casefold()
+        for name in entry.modes:
+            if name.casefold() == word:
+                return name
+        if source == "env" and word in ENV_TRUE | ENV_FALSE:
+            value = word in ENV_TRUE
     if isinstance(value, bool):
         mode = "on" if value else "off"
         if not {"on", "off"} <= entry.modes.keys():
@@ -216,9 +220,6 @@ def _mode_for(entry: DialogEntry, value: object, source: str) -> str:
         raise DialogsError(
             f"{where}: expected a mode name or a boolean, got {type(value).__name__}"
         )
-    for name in entry.modes:
-        if name.casefold() == value.strip().casefold():
-            return name
     raise DialogsError(
         f"{where}: unknown mode {value!r}; modes: {', '.join(entry.modes)}"
     )

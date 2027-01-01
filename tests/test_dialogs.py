@@ -297,7 +297,7 @@ def test_bundled_catalog_loads_with_the_expected_entries():
         "auto_restart_confirmation": "on",
         "password_expiry_warning": "off",  # nosec B105
         "blind_trading": "off",
-        "socket_port_confirmation": "off",  # nosec B105
+        "socket_port_confirmation": "manual",
         "accept_incoming_connections": "manual",
         "crypto_order_confirmation": "manual",
     }
@@ -327,15 +327,17 @@ def test_bundled_blind_trading_has_both_ibc_variants_and_candidate_buttons():
     assert blind.modes["off"] == []
 
 
-def test_bundled_socket_port_confirmation_answers_yes_or_no_and_defaults_to_off():
+def test_bundled_socket_port_confirmation_has_manual_yes_and_no_modes():
     entry = {e.name: e for e in load_catalog().dialog}["socket_port_confirmation"]
     assert entry.match == [
         MatchGroup(text="apply the new socket port setting immediately")
     ]
-    assert entry.modes["on"] == [ClickStep(["Yes"])]
-    assert entry.modes["no"] == [ClickStep(["No"])]
-    assert entry.modes["off"] == []
-    assert entry.default == "off"
+    assert entry.modes == {
+        "manual": [],
+        "yes": [ClickStep(["Yes"])],
+        "no": [ClickStep(["No"])],
+    }
+    assert entry.default == "manual"
 
 
 def test_bundled_accept_incoming_connections_has_manual_accept_and_reject_modes():
@@ -360,7 +362,11 @@ def test_bundled_crypto_order_confirmation_has_transmit_and_cancel_modes():
     assert entry.default == "manual"
 
 
-_MODE_ENTRIES = {"accept_incoming_connections", "crypto_order_confirmation"}
+_MODE_ENTRIES = {
+    "accept_incoming_connections",
+    "crypto_order_confirmation",
+    "socket_port_confirmation",
+}
 
 
 def test_every_bundled_entry_has_an_off_and_an_on_mode():
@@ -501,6 +507,37 @@ def test_resolve_crypto_order_confirmation_takes_modes_and_rejects_a_boolean():
     assert _by_name(_resolve())["crypto_order_confirmation"].mode == "manual"
     with pytest.raises(DialogsError, match=r"crypto_order_confirmation.*boolean"):
         _resolve({"crypto_order_confirmation": False})
+
+
+@pytest.mark.parametrize("source", ["env", "file"])
+@pytest.mark.parametrize(
+    "value, mode", [("yes", "yes"), ("No", "no"), ("manual", "manual")]
+)
+def test_resolve_socket_port_confirmation_takes_its_modes(value, mode, source):
+    """`yes` and `no` are mode names here: reading them as booleans would leave
+    the pop-up open instead of clicking the button."""
+    name = "socket_port_confirmation"
+    choice = _by_name(_resolve({name: value}, {name: source}))[name]
+    assert (choice.mode, choice.source) == (mode, source)
+
+
+@pytest.mark.parametrize(
+    "value, source",
+    [
+        (True, "file"),
+        (False, "file"),
+        ("true", "env"),
+        ("false", "env"),
+        ("on", "env"),
+        ("off", "env"),
+        ("on", "file"),
+        ("off", "file"),
+    ],
+)
+def test_resolve_socket_port_confirmation_rejects_on_off_and_booleans(value, source):
+    name = "socket_port_confirmation"
+    with pytest.raises(DialogsError, match=rf"{name}.*modes: manual, yes, no"):
+        _resolve({name: value}, {name: source})
 
 
 def test_resolve_custom_entry_with_catalog_name_is_rejected():
